@@ -57,6 +57,15 @@ class GenerationConfig:
     use_reasoning: bool
 
 @dataclass(frozen=True)
+class AgentConfig:
+    root_dir: Path
+    orchestrator_model_name: str
+    max_iterations: int
+    max_tokens: int
+    input_price_per_mtok: float
+    output_price_per_mtok: float
+
+@dataclass(frozen=True)
 class EvaluationConfig:
     root_dir: Path
     full_data_path: Path
