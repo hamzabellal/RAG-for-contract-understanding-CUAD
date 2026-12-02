@@ -36,10 +36,9 @@ class Generator:
         except Exception as e:
             raise CustomException(e, sys)
 
-    def generate(self, question: str, title: str) -> dict:
+    def generate_from_chunks(self, question: str, chunks: list[str]) -> dict:
         logging.info("generating reponse...")
-        retrieved_chunks = self.retriever.retrieve(question, title)
-        prompt = self.prompt_template.format(context_str="\n\n".join(retrieved_chunks), query_str=question)
+        prompt = self.prompt_template.format(context_str="\n\n".join(chunks), query_str=question)
 
         if self.generation_config.use_reasoning:
             idx = prompt.rfind("Answer:")
@@ -47,7 +46,12 @@ class Generator:
 
         raw = str(self.llm.complete(prompt))
         answer = self._extract_answer(raw)
-        return {"answer": answer, "contexts": retrieved_chunks}
+        return {"answer": answer, "contexts": chunks}
+
+    def generate(self, question: str, title: str) -> dict:
+        retrieved_chunks = self.retriever.retrieve(question, title)
+        return self.generate_from_chunks(question, retrieved_chunks)
+
 
     def run_batch(self, items: list[dict], output_path: Path) -> list[dict]:
         if os.path.exists(output_path):
