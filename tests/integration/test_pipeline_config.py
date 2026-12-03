@@ -27,6 +27,7 @@ def test_all_stage_configs_build_without_error():
     config_manager.get_embedding_config()
     config_manager.get_retrieval_config()
     config_manager.get_generation_config()
+    config_manager.get_agent_config()
     config_manager.get_evaluation_config()
     config_manager.get_api_config()
     config_manager.get_monitoring_config()

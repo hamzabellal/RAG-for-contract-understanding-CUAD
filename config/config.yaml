@@ -29,6 +29,9 @@ generation:
   root_dir: artifacts/generation
   ollama_base_url: "http://localhost:11434"
 
+agent:
+  root_dir: artifacts/agent
+
 evaluation:
   root_dir: artifacts/evaluation
   full_data_path: artifacts/data_ingestion/full_data.jsonl.gz

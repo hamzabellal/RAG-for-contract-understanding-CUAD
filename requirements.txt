@@ -31,8 +31,8 @@ langchain-core==0.3.86
 langchain-openai==0.3.35
 langchain-anthropic==0.3.22
 
-# juge ragas via API (Claude Sonnet 5)
-anthropic>=0.40.0
+# Claude API : juge ragas + orchestrateur agent (tool_runner / beta_tool -> SDK récent requis)
+anthropic>=0.120.0
 
 # API
 fastapi>=0.111.0

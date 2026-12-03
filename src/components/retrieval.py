@@ -53,10 +53,11 @@ class Retrieval:
         exact_contract = self.chunks_df[self.chunks_df["title"] == title].sort_values("chunk_index", ascending=True)
         return exact_contract.iloc[0]["text"]
     
-    def _retrieve_and_rerank(self, question: str, title: str, category: str) -> list[str]:
-        retrieve_top_k = self.retrieval_config.retrieve_top_k_tier3 if category in self.retrieval_config.tier3_categories else self.retrieval_config.retrieve_top_k
-        sparse_top_k =  self.retrieval_config.sparse_top_k_tier3 if category in self.retrieval_config.tier3_categories else self.retrieval_config.sparse_top_k
-        rerank_top_n = self.retrieval_config.rerank_top_n_tier3 if category in self.retrieval_config.tier3_categories else self.retrieval_config.rerank_top_n
+    def _retrieve_and_rerank(self, question: str, title: str, category: str, force_widen: bool = False) -> list:
+        widen = force_widen or category in self.retrieval_config.tier3_categories
+        retrieve_top_k = self.retrieval_config.retrieve_top_k_tier3 if widen else self.retrieval_config.retrieve_top_k
+        sparse_top_k = self.retrieval_config.sparse_top_k_tier3 if widen else self.retrieval_config.sparse_top_k
+        rerank_top_n = self.retrieval_config.rerank_top_n_tier3 if widen else self.retrieval_config.rerank_top_n
 
         filters = MetadataFilters(filters=[ExactMatchFilter(key="title", value=title)])
         retriever = self.index.as_retriever(
@@ -71,13 +72,15 @@ class Retrieval:
         self.reranker.top_n = rerank_top_n
         short_question = self.strip_boilerplate(question)
         logging.info("reranking...")
-        reranked = self.reranker.postprocess_nodes(candidates, query_str=short_question)
-    
-        return [n.get_content() for n in reranked]
-        
-    def retrieve(self, question:str, title:str) -> list[str]:
+        return self.reranker.postprocess_nodes(candidates, query_str=short_question)
+
+    def retrieve_with_scores(self, question: str, title: str, force_widen: bool = False) -> list[dict]:
         category = extract_category(question)
         logging.info("start retrieving and reranking")
         if category in self.retrieval_config.tier1_categories:
-            return [self._get_tier1_chunk(title)]
-        return self._retrieve_and_rerank(question, title, category)
+            return [{"text": self._get_tier1_chunk(title), "score": None}]
+        reranked = self._retrieve_and_rerank(question, title, category, force_widen)
+        return [{"text": n.get_content(), "score": round(float(n.score), 4)} for n in reranked]
+
+    def retrieve(self, question: str, title: str) -> list[str]:
+        return [chunk["text"] for chunk in self.retrieve_with_scores(question, title)]

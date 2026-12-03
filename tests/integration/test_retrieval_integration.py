@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import pandas as pd
 import pytest
 from qdrant_client import QdrantClient
@@ -95,3 +97,31 @@ def test_retrieve_non_tier1_category_returns_results(retrieval):
     result = retrieval.retrieve(question, "ContractA")
     assert len(result) == 2
     assert all(isinstance(r, str) and r for r in result)
+
+
+@pytest.fixture
+def narrow_retrieval(retrieval_config, indexed_collection):
+    config = replace(retrieval_config, rerank_top_n=1)
+    instance = Retrieval(config)
+    instance.initiate_retrieval()
+    return instance
+
+
+def test_retrieve_with_scores_returns_text_and_score(retrieval):
+    question = 'Highlight the parts related to "Governing Law" that should be reviewed by a lawyer. Details: Which law governs.'
+    result = retrieval.retrieve_with_scores(question, "ContractA")
+    assert len(result) == 2
+    assert all(isinstance(r["text"], str) and r["text"] for r in result)
+    assert all(isinstance(r["score"], float) for r in result)
+
+def test_retrieve_with_scores_tier1_has_no_score(retrieval):
+    question = 'Highlight the parts (if any) of this contract related to "Parties" that should be reviewed by a lawyer. Details: The two or more parties who signed the contract'
+    result = retrieval.retrieve_with_scores(question, "ContractA")
+    assert result == [{"text": "PARTIES: This Agreement is between Acme Corp and Globex Inc.", "score": None}]
+
+def test_force_widen_switches_to_tier3_config(narrow_retrieval):
+    question = 'Highlight the parts related to "Governing Law" that should be reviewed by a lawyer. Details: Which law governs.'
+    default = narrow_retrieval.retrieve_with_scores(question, "ContractA")
+    widened = narrow_retrieval.retrieve_with_scores(question, "ContractA", force_widen=True)
+    assert len(default) == 1
+    assert len(widened) == 2

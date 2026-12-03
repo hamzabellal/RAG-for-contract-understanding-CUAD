@@ -108,6 +108,23 @@ class ConfigurationManager:
 
         return generation_config
 
+    def get_agent_config(self) -> AgentConfig:
+        config = self.config.agent
+        params = self.params.agent
+
+        create_directories([config.root_dir])
+
+        agent_config = AgentConfig(
+            root_dir = Path(config.root_dir),
+            orchestrator_model_name = params.orchestrator_model_name,
+            max_iterations = params.max_iterations,
+            max_tokens = params.max_tokens,
+            input_price_per_mtok = params.input_price_per_mtok,
+            output_price_per_mtok = params.output_price_per_mtok
+        )
+
+        return agent_config
+
     def get_evaluation_config(self) -> EvaluationConfig:
         config = self.config.evaluation
         params = self.params.evaluation
