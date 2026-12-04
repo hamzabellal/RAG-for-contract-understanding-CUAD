@@ -236,3 +236,83 @@ stages:
       hash: md5
       md5: 3ad34a8775d8d4f62da04fb58c3bb267
       size: 208
+  agent_orchestration:
+    cmd: python main.py agent_orchestration
+    deps:
+    - path: artifacts/embeddings/indexing_report.json
+      hash: md5
+      md5: dfa180ae1d1129d8288dffe7499d0b31
+      size: 203
+    - path: artifacts/evaluation/negative_samples.json
+      hash: md5
+      md5: 8177f26fbd4c0d6a2a0f151994777b71
+      size: 50001
+    - path: artifacts/evaluation/positive_samples.json
+      hash: md5
+      md5: 6e2a2a7a88c89ce1542c2440d7ec84b3
+      size: 223876
+    - path: src/components/agent.py
+      hash: md5
+      md5: c76244d17d6ded8ad7381cee1dcf888e
+      size: 9380
+    - path: src/components/agent_prompts.py
+      hash: md5
+      md5: b8284d8204d5a0e5d3f70548837ecae4
+      size: 1000
+    - path: src/components/retrieval.py
+      hash: md5
+      md5: 3fd8b26def3d58011d55d08e8898ceb5
+      size: 4173
+    - path: src/constants/__init__.py
+      hash: md5
+      md5: dab1545aa2767bab3900ea2d6a41cb81
+      size: 1393
+    - path: src/pipeline/agent.py
+      hash: md5
+      md5: b69f56a30c25701819ad56817e8ffe17
+      size: 1480
+    - path: src/pipeline/retrieval.py
+      hash: md5
+      md5: 634674a828d6be03418efa832e32eb20
+      size: 1119
+    params:
+      params.yaml:
+        agent.max_iterations: 5
+        agent.max_tokens: 1024
+        agent.orchestrator_model_name: claude-haiku-4-5
+        retrieval.embedding_model_name: BAAI/bge-large-en-v1.5
+        retrieval.rerank_top_n: 3
+        retrieval.rerank_top_n_tier3: 5
+        retrieval.reranker_model_name: BAAI/bge-reranker-v2-m3
+        retrieval.retrieve_top_k: 10
+        retrieval.retrieve_top_k_tier3: 15
+        retrieval.sparse_model_name: Qdrant/bm25
+        retrieval.sparse_top_k: 10
+        retrieval.sparse_top_k_tier3: 15
+        retrieval.tier1_categories:
+        - Document Name
+        - Parties
+        retrieval.tier3_categories:
+        - Ip Ownership Assignment
+        - Rofr/Rofo/Rofn
+        - Warranty Duration
+        - Price Restrictions
+        - Affiliate License-Licensor
+        - Covenant Not To Sue
+        - Termination For Convenience
+        - Competitive Restriction Exception
+        - Non-Compete
+        - Insurance
+      config/config.yaml:
+        retrieval.chunks_path: artifacts/chunking/chunks.parquet
+        retrieval.collection_name: cuad_bge_large_bm25_hybrid
+        retrieval.qdrant_url: http://localhost:6333
+    outs:
+    - path: artifacts/agent/negative_trajectories.json
+      hash: md5
+      md5: 498f9681ae2bf70d39ce099719847066
+      size: 3952866
+    - path: artifacts/agent/positive_trajectories.json
+      hash: md5
+      md5: 8b9f49b70de529d5f92886eb12de5d4b
+      size: 5096542
