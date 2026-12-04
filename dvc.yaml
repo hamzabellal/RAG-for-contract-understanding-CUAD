@@ -83,6 +83,40 @@ stages:
     outs:
     - artifacts/evaluation/negative_results.json
     - artifacts/evaluation/positive_results.json
+  agent_orchestration:
+    cmd: python main.py agent_orchestration
+    deps:
+    - artifacts/embeddings/indexing_report.json
+    - artifacts/evaluation/negative_samples.json
+    - artifacts/evaluation/positive_samples.json
+    - src/components/agent.py
+    - src/components/agent_prompts.py
+    - src/components/retrieval.py
+    - src/constants/__init__.py
+    - src/pipeline/agent.py
+    - src/pipeline/retrieval.py
+    params:
+    - agent.max_iterations
+    - agent.max_tokens
+    - agent.orchestrator_model_name
+    - retrieval.embedding_model_name
+    - retrieval.rerank_top_n
+    - retrieval.rerank_top_n_tier3
+    - retrieval.reranker_model_name
+    - retrieval.retrieve_top_k
+    - retrieval.retrieve_top_k_tier3
+    - retrieval.sparse_model_name
+    - retrieval.sparse_top_k
+    - retrieval.sparse_top_k_tier3
+    - retrieval.tier1_categories
+    - retrieval.tier3_categories
+    - config/config.yaml:
+      - retrieval.chunks_path
+      - retrieval.collection_name
+      - retrieval.qdrant_url
+    outs:
+    - artifacts/agent/negative_trajectories.json
+    - artifacts/agent/positive_trajectories.json
   evaluation:
     cmd: python main.py evaluation
     deps:

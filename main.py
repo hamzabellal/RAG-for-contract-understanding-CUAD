@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 from src.config.configuration import ConfigurationManager
 from src.exception import CustomException
 from src.logger import logging
+from src.pipeline.agent import AgentPipeline
 from src.pipeline.chunking import ChunkingPipeline
 from src.pipeline.data_ingestion import DataIngestionPipeline
 from src.pipeline.drift_monitoring import DriftMonitoringPipeline
@@ -42,6 +43,14 @@ def run_generation():
     generator.run_batch(negative_samples, evaluation_config.negative_results_path)
 
 
+def run_agent_orchestration():
+    positive_samples, negative_samples = EvalSamplesPipeline().main()
+    agent = AgentPipeline().main()
+    agent_config = ConfigurationManager().get_agent_config()
+    agent.run_orchestration_batch(positive_samples, agent_config.positive_trajectories_path)
+    agent.run_orchestration_batch(negative_samples, agent_config.negative_trajectories_path)
+
+
 def run_evaluation():
     evaluator = EvaluationPipeline().main()
     evaluator.run()
@@ -59,6 +68,7 @@ PIPELINE_STAGES = {
     "embedding_indexing": run_embedding_indexing,
     "eval_samples": run_eval_samples,
     "generation": run_generation,
+    "agent_orchestration": run_agent_orchestration,
     "evaluation": run_evaluation,
 }
 
