@@ -116,6 +116,8 @@ class ConfigurationManager:
 
         agent_config = AgentConfig(
             root_dir = Path(config.root_dir),
+            positive_trajectories_path = Path(config.positive_trajectories_path),
+            negative_trajectories_path = Path(config.negative_trajectories_path),
             orchestrator_model_name = params.orchestrator_model_name,
             max_iterations = params.max_iterations,
             max_tokens = params.max_tokens,

@@ -59,6 +59,8 @@ class GenerationConfig:
 @dataclass(frozen=True)
 class AgentConfig:
     root_dir: Path
+    positive_trajectories_path: Path
+    negative_trajectories_path: Path
     orchestrator_model_name: str
     max_iterations: int
     max_tokens: int
