@@ -36,7 +36,8 @@ class FakeGenerator:
 
 def make_agent() -> Agent:
     config = AgentConfig(root_dir=Path("."), positive_trajectories_path=Path("pos.json"),
-                         negative_trajectories_path=Path("neg.json"), orchestrator_model_name="claude-haiku-4-5",
+                         negative_trajectories_path=Path("neg.json"), positive_results_path=Path("pos_results.json"),
+                         negative_results_path=Path("neg_results.json"), orchestrator_model_name="claude-haiku-4-5",
                          max_iterations=5, max_tokens=1024, input_price_per_mtok=1.00, output_price_per_mtok=5.00)
     return Agent(config=config, retriever=FakeRetriever(), generator=FakeGenerator())
 

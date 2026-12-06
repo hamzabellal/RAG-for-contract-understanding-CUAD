@@ -118,6 +118,8 @@ class ConfigurationManager:
             root_dir = Path(config.root_dir),
             positive_trajectories_path = Path(config.positive_trajectories_path),
             negative_trajectories_path = Path(config.negative_trajectories_path),
+            positive_results_path = Path(config.positive_results_path),
+            negative_results_path = Path(config.negative_results_path),
             orchestrator_model_name = params.orchestrator_model_name,
             max_iterations = params.max_iterations,
             max_tokens = params.max_tokens,

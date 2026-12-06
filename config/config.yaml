@@ -33,6 +33,8 @@ agent:
   root_dir: artifacts/agent
   positive_trajectories_path: artifacts/agent/positive_trajectories.json
   negative_trajectories_path: artifacts/agent/negative_trajectories.json
+  positive_results_path: artifacts/agent/positive_results.json
+  negative_results_path: artifacts/agent/negative_results.json
 
 evaluation:
   root_dir: artifacts/evaluation
