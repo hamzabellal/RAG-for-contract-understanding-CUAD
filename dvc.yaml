@@ -117,6 +117,22 @@ stages:
     outs:
     - artifacts/agent/negative_trajectories.json
     - artifacts/agent/positive_trajectories.json
+  agent_generation:
+    cmd: python main.py agent_generation
+    deps:
+    - artifacts/agent/negative_trajectories.json
+    - artifacts/agent/positive_trajectories.json
+    - src/components/generation.py
+    - src/components/prompts.py
+    - src/pipeline/agent_generation.py
+    params:
+    - generation.llm_model_name
+    - generation.request_timeout
+    - generation.temperature
+    - generation.use_reasoning
+    outs:
+    - artifacts/agent/negative_results.json
+    - artifacts/agent/positive_results.json
   evaluation:
     cmd: python main.py evaluation
     deps:

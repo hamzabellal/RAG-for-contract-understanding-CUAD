@@ -15,6 +15,8 @@ EXPECTED_STAGES = [
     "embedding_indexing",
     "eval_samples",
     "generation",
+    "agent_orchestration",
+    "agent_generation",
     "evaluation",
     "feedback_monitor",
     "drift_monitoring_evaluation"
