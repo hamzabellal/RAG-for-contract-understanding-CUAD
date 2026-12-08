@@ -196,3 +196,32 @@ def test_evaluate_answers_scores_positive_outcomes(tmp_path, monkeypatch):
     assert report["correct_rate"] == 0.5
     assert report["outcome_correct"] == 1 and report["outcome_missed"] == 1
     assert report["quote_exact"] == 1
+
+
+# testing the tracking helpers
+def test_drop_plumbing_keeps_data_paths_and_experiment_name():
+    params = {"evaluation.positive_samples_path": "s.json", "evaluation.positive_results_path": "r.json",
+              "evaluation.full_data_path": "f.gz", "evaluation.seed_scores_path": None,
+              "evaluation.mlflow_experiment_name": "exp", "evaluation.judge_model_name": "judge",
+              "evaluation.ragas_scores_path": "x.json", "evaluation.root_dir": "d", "retrieval.qdrant_url": "u",
+              "evaluation.mlflow_tracking_uri": "t", "generation.temperature": 0.0,
+              "agent.positive_results_path": "r.json"}
+    assert set(evaluation.drop_plumbing(params)) == {
+        "evaluation.positive_samples_path", "evaluation.positive_results_path", "evaluation.full_data_path",
+        "evaluation.seed_scores_path", "evaluation.mlflow_experiment_name", "evaluation.judge_model_name",
+        "generation.temperature"}
+
+def test_fingerprints_follow_the_content(tmp_path):
+    assert evaluation.fingerprint("prompt v1") == evaluation.fingerprint("prompt v1")
+    assert evaluation.fingerprint("prompt v1") != evaluation.fingerprint("prompt v2")
+    path = tmp_path / "data.json"
+    path.write_text("abc")
+    assert evaluation.file_fingerprint(path) == "900150983cd24fb0d6963f7d28e17f72"
+    assert evaluation.file_fingerprint(tmp_path / "missing.json") is None
+    assert evaluation.file_fingerprint(None) is None
+
+def test_generation_latency_only_when_durations_exist():
+    assert evaluation.generation_latency([{"answer": "a"}]) == {}
+    report = evaluation.generation_latency([{"generation_s": s} for s in [1.0, 2.0, 3.0, 4.0, 5.0]])
+    assert report["generation_p50_s"] == 3.0
+    assert report["generation_p95_s"] == pytest.approx(4.8)

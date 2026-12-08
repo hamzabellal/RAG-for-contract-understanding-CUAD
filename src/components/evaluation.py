@@ -26,6 +26,7 @@ from ragas.run_config import RunConfig
 
 from src.components.answer_metrics import load_gt_segments, score_answer
 from src.components.generation import Generator
+from src.components.prompts import PROMPT, REASONING_INSTRUCTION
 from src.config.configuration import ConfigurationManager
 from src.entity.config_entity import EvaluationConfig
 from src.exception import CustomException
@@ -36,6 +37,9 @@ JUDGE_CACHE_VERSION = 1
 METRICS = [faithfulness, answer_relevancy, context_precision, context_recall, answer_correctness]
 METRIC_NAMES = [metric.name for metric in METRICS]
 JUDGE_INPUTS = ["user_input", "response", "retrieved_contexts", "reference"]
+PLUMBING_SUFFIXES = ("_path", "_dir", "_url", "_uri")
+DATA_PATHS = ["full_data_path", "positive_samples_path", "negative_samples_path",
+              "positive_results_path", "negative_results_path", "seed_scores_path"]
 
 
 class ChatAnthropicNoTemp(ChatAnthropic):
@@ -50,6 +54,32 @@ def load_json(path, default):
         with open(path) as f:
             return json.load(f)
     return default
+
+def fingerprint(text: str) -> str:
+    return hashlib.md5(text.encode()).hexdigest()[:12]
+
+
+def file_fingerprint(path) -> str | None:
+    if not path or not os.path.exists(path):
+        return None
+    digest = hashlib.md5()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def drop_plumbing(params: dict) -> dict:
+    kept_data_paths = {f"evaluation.{name}" for name in DATA_PATHS}
+    return {name: value for name, value in params.items()
+            if not name.endswith(PLUMBING_SUFFIXES) or name in kept_data_paths}
+
+
+def generation_latency(results: list[dict]) -> dict:
+    times = pd.Series([r["generation_s"] for r in results if r.get("generation_s") is not None], dtype=float)
+    if times.empty:
+        return {}
+    return {"generation_p50_s": times.median(), "generation_p95_s": times.quantile(0.95)}
 
 
 class Evaluator:
@@ -318,8 +348,11 @@ class Evaluator:
         logging.info(f"started new mlflow run {active_run.info.run_id}")
 
     def track(self, positive_results: list[dict], negative_results: list[dict],
-              run_name: str | None = None, tags: dict | None = None, extra_params: dict | None = None) -> dict:
+              run_name: str | None = None, tags: dict | None = None, extra_params: dict | None = None,
+              extra_metrics: dict | None = None, prompts: dict | None = None) -> dict:
         self.start_mlflow_run(run_name)
+        config = self.evaluation_config
+        prompts = {"generation_prompt": PROMPT.template, "reasoning_instruction": REASONING_INSTRUCTION, **(prompts or {})}
 
         def prefixed(prefix, config_obj):
             return {f"{prefix}.{k}": v for k, v in vars(config_obj).items()}
@@ -333,8 +366,13 @@ class Evaluator:
         params.update(prefixed("evaluation", self.evaluation_config))
         params.update(extra_params or {})
         params.update({"judge.cache_version": JUDGE_CACHE_VERSION, "judge.ragas_version": ragas.__version__})
+        params = drop_plumbing(params)
+        params.update({f"data.{name.removesuffix('_path')}_md5": file_fingerprint(getattr(config, name)) for name in DATA_PATHS})
+        params.update({f"prompts.{name}_md5": fingerprint(text) for name, text in prompts.items()})
         mlflow.log_params(params)
         mlflow.set_tags(tags or {})
+        for name, text in prompts.items():
+            mlflow.log_text(text, f"prompts/{name}.txt")
 
         self.initiate_evaluation()
         _, summary_global, _, judge_report = self.evaluate_positive(positive_results)
@@ -346,9 +384,10 @@ class Evaluator:
         mlflow.log_metrics({f"negative_{k}": v for k, v in negative_report.items() if k != "false_positive_rate"})
         mlflow.log_metrics(answer_report)
         mlflow.log_metrics({f"judge_{k}": v for k, v in judge_report.items()}, step=judge_report["judged_now"])
+        mlflow.log_metrics(generation_latency(positive_results + negative_results))
+        mlflow.log_metrics(extra_metrics or {})
         mlflow.set_tag("ragas_rejudged", str(judge_report["judged_now"] > 0).lower())
 
-        config = self.evaluation_config
         for path in [config.summary_by_category_path, config.ragas_scores_path, config.answer_metrics_path, config.judge_usage_path]:
             if os.path.exists(path):
                 mlflow.log_artifact(path)
