@@ -190,7 +190,5 @@ stages:
     - artifacts/agent/evaluation/baseline/judge_cache.json:
         persist: true
     metrics:
-    - artifacts/agent/evaluation/agent/summary_global.json:
-        cache: false
-    - artifacts/agent/evaluation/baseline/summary_global.json:
-        cache: false
+    - artifacts/agent/evaluation/agent/summary_global.json
+    - artifacts/agent/evaluation/baseline/summary_global.json
