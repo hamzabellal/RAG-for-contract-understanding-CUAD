@@ -5,7 +5,7 @@ import httpx
 import pytest
 from anthropic import Anthropic
 
-from src.components.agent import Agent
+from src.components.agent import Agent, summarize_trajectories
 from src.constants import CUAD_CATEGORIES, CUAD_QUESTION_TEMPLATE
 from src.entity.config_entity import AgentConfig
 
@@ -289,3 +289,17 @@ def test_batch_does_not_save_retrieval_failures(tmp_path):
 
     assert results == []
     assert not output_path.exists()
+
+
+# testing summarize_trajectories
+def test_summarize_trajectories():
+    trajectories = [{"cost_usd": 0.01, "turns": 2, "searches": [{}], "orchestration_s": 4.0},
+                    {"cost_usd": 0.03, "turns": 4, "searches": [{}, {}, {}], "orchestration_s": 12.0}]
+    summary = summarize_trajectories(trajectories)
+    assert summary["agent_questions"] == 2
+    assert summary["agent_cost_usd"] == pytest.approx(0.04)
+    assert summary["agent_cost_per_question_usd"] == pytest.approx(0.02)
+    assert summary["agent_turns_mean"] == 3
+    assert summary["agent_searches_mean"] == 2
+    assert summary["agent_orchestration_p50_s"] == 8.0
+    assert summary["agent_orchestration_p95_s"] == pytest.approx(11.6)

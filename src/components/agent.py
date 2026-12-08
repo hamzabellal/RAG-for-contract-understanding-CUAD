@@ -5,6 +5,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import pandas as pd
 from anthropic import Anthropic, beta_tool
 from dotenv import load_dotenv
 from tqdm import tqdm
@@ -17,6 +18,20 @@ from src.entity.config_entity import AgentConfig
 from src.exception import CustomException
 from src.logger import logging
 from src.utils import save_json
+
+
+def summarize_trajectories(trajectories: list[dict]) -> dict:
+    df = pd.DataFrame([{"cost_usd": t["cost_usd"], "turns": t["turns"], "searches": len(t["searches"]),
+                        "orchestration_s": t["orchestration_s"]} for t in trajectories])
+    return {
+        "agent_questions": len(df),
+        "agent_cost_usd": df["cost_usd"].sum(),
+        "agent_cost_per_question_usd": df["cost_usd"].mean(),
+        "agent_turns_mean": df["turns"].mean(),
+        "agent_searches_mean": df["searches"].mean(),
+        "agent_orchestration_p50_s": df["orchestration_s"].median(),
+        "agent_orchestration_p95_s": df["orchestration_s"].quantile(0.95),
+    }
 
 
 class Agent:
