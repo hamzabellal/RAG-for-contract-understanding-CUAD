@@ -41,11 +41,9 @@ evaluation:
   n_per_category_negative: 3
   judge_model_name: "claude-haiku-4-5"
   judge_embeddings_model_name: "nomic-embed-text"
-  absence_phrases: [
-    "not present", "not specified", "not mentioned", "does not contain",
-    "no clause", "not applicable", "not included", "not found", "n/a", "absent"
-  ]
   batch_size: 20
+  judge_input_price_per_mtok: 1.00
+  judge_output_price_per_mtok: 5.00
 
 monitoring:
   feedback_window_days: 7

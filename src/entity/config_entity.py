@@ -59,6 +59,10 @@ class GenerationConfig:
 @dataclass(frozen=True)
 class AgentConfig:
     root_dir: Path
+    positive_trajectories_path: Path
+    negative_trajectories_path: Path
+    positive_results_path: Path
+    negative_results_path: Path
     orchestrator_model_name: str
     max_iterations: int
     max_tokens: int
@@ -84,8 +88,13 @@ class EvaluationConfig:
     n_per_category_negative: int
     judge_model_name: str
     judge_embeddings_model_name: str
-    absence_phrases: list[str]
     batch_size : int
+    judge_input_price_per_mtok: float
+    judge_output_price_per_mtok: float
+    answer_metrics_path: Path
+    judge_cache_path: Path
+    judge_usage_path: Path
+    seed_scores_path: Path | None = None
 
 @dataclass(frozen=True)
 class ApiConfig:

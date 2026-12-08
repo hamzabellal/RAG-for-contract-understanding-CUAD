@@ -15,7 +15,10 @@ EXPECTED_STAGES = [
     "embedding_indexing",
     "eval_samples",
     "generation",
+    "agent_orchestration",
+    "agent_generation",
     "evaluation",
+    "agent_evaluation",
     "feedback_monitor",
     "drift_monitoring_evaluation"
 ]
@@ -32,6 +35,8 @@ def test_all_stage_configs_build_without_error():
     config_manager.get_api_config()
     config_manager.get_monitoring_config()
     config_manager.get_monitoring_evaluation_config()
+    config_manager.get_agent_evaluation_config("baseline")
+    config_manager.get_agent_evaluation_config("agent")
 
 def test_main_help_lists_all_stages():
     result = subprocess.run(

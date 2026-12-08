@@ -1,11 +1,17 @@
 import argparse
+import json
 import sys
 
 from dotenv import load_dotenv
 
+from src.components.agent import summarize_trajectories
+from src.components.agent_prompts import ORCHESTRATOR_SYSTEM_PROMPT
 from src.config.configuration import ConfigurationManager
 from src.exception import CustomException
 from src.logger import logging
+from src.pipeline.agent import AgentPipeline
+from src.pipeline.agent_evaluation import AgentEvaluationPipeline
+from src.pipeline.agent_generation import AgentGenerationPipeline
 from src.pipeline.chunking import ChunkingPipeline
 from src.pipeline.data_ingestion import DataIngestionPipeline
 from src.pipeline.drift_monitoring import DriftMonitoringPipeline
@@ -42,9 +48,49 @@ def run_generation():
     generator.run_batch(negative_samples, evaluation_config.negative_results_path)
 
 
+def run_agent_orchestration():
+    positive_samples, negative_samples = EvalSamplesPipeline().main()
+    agent = AgentPipeline().main()
+    agent_config = ConfigurationManager().get_agent_config()
+    agent.run_orchestration_batch(positive_samples, agent_config.positive_trajectories_path)
+    agent.run_orchestration_batch(negative_samples, agent_config.negative_trajectories_path)
+
+def run_agent_generation():
+    generator = AgentGenerationPipeline().main()
+    agent_config = ConfigurationManager().get_agent_config()
+    for trajectories_path, results_path in [
+        (agent_config.positive_trajectories_path, agent_config.positive_results_path),
+        (agent_config.negative_trajectories_path, agent_config.negative_results_path),
+    ]:
+        with open(trajectories_path) as f:
+            trajectories = json.load(f)
+        generator.run_batch_from_trajectories(trajectories, results_path)
+
 def run_evaluation():
     evaluator = EvaluationPipeline().main()
     evaluator.run()
+
+def run_agent_evaluation():
+    config_manager = ConfigurationManager()
+    agent_config = config_manager.get_agent_config()
+    trajectories = []
+    for path in [agent_config.positive_trajectories_path, agent_config.negative_trajectories_path]:
+        with open(path) as f:
+            trajectories += json.load(f)
+    agent_extras = {
+        "extra_params": {f"agent.{k}": v for k, v in vars(agent_config).items()},
+        "extra_metrics": summarize_trajectories(trajectories),
+        "prompts": {"orchestrator_system_prompt": ORCHESTRATOR_SYSTEM_PROMPT},
+    }
+    for arm in config_manager.config.agent_evaluation.arms:
+        evaluator = AgentEvaluationPipeline().main(arm)
+        config = evaluator.evaluation_config
+        with open(config.positive_results_path) as f:
+            positive_results = json.load(f)
+        with open(config.negative_results_path) as f:
+            negative_results = json.load(f)
+        evaluator.track(positive_results, negative_results, run_name=arm, tags={"arm": arm},
+                        **(agent_extras if arm == "agent" else {}))
 
 def run_feedback_monitor():
     FeedbackMonitorPipeline().main()
@@ -59,7 +105,10 @@ PIPELINE_STAGES = {
     "embedding_indexing": run_embedding_indexing,
     "eval_samples": run_eval_samples,
     "generation": run_generation,
+    "agent_orchestration": run_agent_orchestration,
+    "agent_generation": run_agent_generation,
     "evaluation": run_evaluation,
+    "agent_evaluation": run_agent_evaluation,
 }
 
 OPERATIONAL_STAGES = {

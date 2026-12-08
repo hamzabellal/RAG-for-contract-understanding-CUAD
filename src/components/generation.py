@@ -13,6 +13,11 @@ from src.exception import CustomException
 from src.logger import logging
 from src.utils import save_json
 
+OLLAMA_COUNTS = {"prompt_tokens": "prompt_eval_count", "output_tokens": "eval_count"}
+OLLAMA_DURATIONS = {"prompt_s": "prompt_eval_duration", "output_s": "eval_duration",
+                    "load_s": "load_duration", "generation_s": "total_duration"}
+SAMPLE_KEYS = ("title", "question", "category", "ground_truth")
+
 
 class Generator:
     def __init__(self, config: GenerationConfig, retriever: Retrieval):
@@ -21,6 +26,13 @@ class Generator:
 
     def _extract_answer(self, raw: str) -> str:
         return raw.split("Answer:", 1)[1].strip() if "Answer:" in raw else raw.strip()
+
+    def _ollama_stats(self, response) -> dict:
+        stats = getattr(response, "raw", None) or {}
+        counts = {name: stats.get(key) for name, key in OLLAMA_COUNTS.items()}
+        durations = {name: stats[key] / 1e9 if stats.get(key) is not None else None
+                     for name, key in OLLAMA_DURATIONS.items()}
+        return {**counts, **durations}
 
     def initiate_generation(self):
         logging.info("Preparing llm model and prompt setup for generation")
@@ -44,9 +56,10 @@ class Generator:
             idx = prompt.rfind("Answer:")
             prompt = prompt[:idx] + REASONING_INSTRUCTION
 
-        raw = str(self.llm.complete(prompt))
+        response = self.llm.complete(prompt)
+        raw = str(response)
         answer = self._extract_answer(raw)
-        return {"answer": answer, "contexts": chunks}
+        return {"answer": answer, "contexts": chunks, "raw": raw, **self._ollama_stats(response)}
 
     def generate(self, question: str, title: str) -> dict:
         retrieved_chunks = self.retriever.retrieve(question, title)
@@ -75,8 +88,36 @@ class Generator:
 
         return results
 
+    def run_batch_from_trajectories(self, trajectories: list[dict], output_path: Path) -> list[dict]:
+        if os.path.exists(output_path):
+            with open(output_path) as f:
+                results = json.load(f)
+            done = {(r["title"], r["question"]) for r in results}
+        else:
+            results, done = [], set()
 
-        
+        remaining = [t for t in trajectories if (t["title"], t["question"]) not in done]
+        logging.info(f"Agent generation batch: {len(results)} already done, {len(remaining)} remaining to process")
 
+        failed, skipped = 0, 0
+        for item in tqdm(remaining):
+            if not item["collected"]:
+                skipped += 1
+                logging.warning(f"skipped, the agent collected no chunks: {item['title']} | {item['category']}")
+                continue
+            try:
+                output = self.generate_from_chunks(item["question"], item["collected"])
+            except Exception as e:
+                failed += 1
+                logging.warning(f"not saved, will be retried on next run: {item['title']} | {item['category']} | {type(e).__name__}: {e}")
+                continue
 
-        
+            sample = {k: item[k] for k in SAMPLE_KEYS if k in item}
+            results.append({**sample, **output})
+            save_json(output_path, results)
+
+        if skipped:
+            logging.warning(f"{skipped} questions skipped because the agent collected no chunks")
+        if failed:
+            logging.warning(f"{failed} questions failed and were not saved, rerun to retry them")
+        return results
