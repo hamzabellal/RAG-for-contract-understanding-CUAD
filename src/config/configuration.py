@@ -153,11 +153,52 @@ class ConfigurationManager:
             n_per_category_negative = params.n_per_category_negative,
             judge_model_name = params.judge_model_name,
             judge_embeddings_model_name = params.judge_embeddings_model_name,
-            absence_phrases = params.absence_phrases,
-            batch_size = params.batch_size
+            batch_size = params.batch_size,
+            judge_input_price_per_mtok = params.judge_input_price_per_mtok,
+            judge_output_price_per_mtok = params.judge_output_price_per_mtok,
+            answer_metrics_path = Path(config.answer_metrics_path),
+            judge_cache_path = Path(config.judge_cache_path),
+            judge_usage_path = Path(config.judge_usage_path)
         )
 
         return evaluation_config
+
+    def get_agent_evaluation_config(self, arm: str) -> EvaluationConfig:
+        config = self.config.agent_evaluation
+        arm_config = config.arms[arm]
+        evaluation_config = self.config.evaluation
+        evaluation_params = self.params.evaluation
+
+        create_directories([arm_config.root_dir])
+
+        agent_evaluation_config = EvaluationConfig(
+            root_dir = Path(arm_config.root_dir),
+            full_data_path = Path(evaluation_config.full_data_path),
+            positive_samples_path = Path(evaluation_config.positive_samples_path),
+            negative_samples_path = Path(evaluation_config.negative_samples_path),
+            positive_results_path = Path(arm_config.positive_results_path),
+            negative_results_path = Path(arm_config.negative_results_path),
+            ragas_scores_path = Path(arm_config.ragas_scores_path),
+            summary_global_path = Path(arm_config.summary_global_path),
+            summary_by_category_path = Path(arm_config.summary_by_category_path),
+            negative_report_path = Path(arm_config.negative_report_path),
+            mlflow_run_id_path = Path(arm_config.mlflow_run_id_path),
+            mlflow_tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", config.mlflow_tracking_uri),
+            mlflow_experiment_name = config.mlflow_experiment_name,
+            n_per_category_positive = evaluation_params.n_per_category_positive,
+            n_per_category_negative = evaluation_params.n_per_category_negative,
+            judge_model_name = evaluation_params.judge_model_name,
+            judge_embeddings_model_name = evaluation_params.judge_embeddings_model_name,
+            batch_size = evaluation_params.batch_size,
+            judge_input_price_per_mtok = evaluation_params.judge_input_price_per_mtok,
+            judge_output_price_per_mtok = evaluation_params.judge_output_price_per_mtok,
+            answer_metrics_path = Path(arm_config.answer_metrics_path),
+            judge_cache_path = Path(arm_config.judge_cache_path),
+            judge_usage_path = Path(arm_config.judge_usage_path),
+            seed_scores_path = Path(arm_config.seed_scores_path) if arm_config.seed_scores_path else None
+        )
+
+        return agent_evaluation_config
 
     def get_api_config(self) -> ApiConfig:
         config = self.config.api
@@ -220,8 +261,12 @@ class ConfigurationManager:
             n_per_category_negative = params.n_per_category_negative,
             judge_model_name = evaluation_params.judge_model_name,
             judge_embeddings_model_name = evaluation_params.judge_embeddings_model_name,
-            absence_phrases = evaluation_params.absence_phrases,
-            batch_size = evaluation_params.batch_size
+            batch_size = evaluation_params.batch_size,
+            judge_input_price_per_mtok = evaluation_params.judge_input_price_per_mtok,
+            judge_output_price_per_mtok = evaluation_params.judge_output_price_per_mtok,
+            answer_metrics_path = Path(config.answer_metrics_path),
+            judge_cache_path = Path(config.judge_cache_path),
+            judge_usage_path = Path(config.judge_usage_path)
         )
         
         return monitoring_evaluation_config

@@ -88,8 +88,13 @@ class EvaluationConfig:
     n_per_category_negative: int
     judge_model_name: str
     judge_embeddings_model_name: str
-    absence_phrases: list[str]
     batch_size : int
+    judge_input_price_per_mtok: float
+    judge_output_price_per_mtok: float
+    answer_metrics_path: Path
+    judge_cache_path: Path
+    judge_usage_path: Path
+    seed_scores_path: Path | None = None
 
 @dataclass(frozen=True)
 class ApiConfig:

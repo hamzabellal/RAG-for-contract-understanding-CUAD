@@ -141,7 +141,6 @@ stages:
     - src/components/evaluation.py
     - src/pipeline/evaluation.py
     params:
-    - evaluation.absence_phrases
     - evaluation.batch_size
     - evaluation.judge_embeddings_model_name
     - evaluation.judge_model_name
