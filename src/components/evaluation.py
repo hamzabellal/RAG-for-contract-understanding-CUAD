@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import sys
@@ -5,10 +6,12 @@ from collections import Counter
 
 import mlflow
 import pandas as pd
+import ragas
 from dotenv import load_dotenv
 from langchain_anthropic import ChatAnthropic
 from llama_index.embeddings.ollama import OllamaEmbedding
 from mlflow import MlflowClient
+from ragas.cost import get_token_usage_for_anthropic
 from ragas.embeddings import LlamaIndexEmbeddingsWrapper
 from ragas.evaluation import EvaluationDataset, evaluate
 from ragas.llms import LangchainLLMWrapper
@@ -21,12 +24,18 @@ from ragas.metrics import (
 )
 from ragas.run_config import RunConfig
 
+from src.components.answer_metrics import load_gt_segments, score_answer
 from src.components.generation import Generator
 from src.config.configuration import ConfigurationManager
 from src.entity.config_entity import EvaluationConfig
 from src.exception import CustomException
 from src.logger import logging
 from src.utils import clean_content, extract_category, save_json
+
+JUDGE_CACHE_VERSION = 1
+METRICS = [faithfulness, answer_relevancy, context_precision, context_recall, answer_correctness]
+METRIC_NAMES = [metric.name for metric in METRICS]
+JUDGE_INPUTS = ["user_input", "response", "retrieved_contexts", "reference"]
 
 
 class ChatAnthropicNoTemp(ChatAnthropic):
@@ -36,18 +45,17 @@ class ChatAnthropicNoTemp(ChatAnthropic):
         super().__setattr__(name, value)
 
 
+def load_json(path, default):
+    if os.path.exists(path):
+        with open(path) as f:
+            return json.load(f)
+    return default
+
+
 class Evaluator:
     def __init__(self, config: EvaluationConfig, generator: Generator = None):
         self.evaluation_config = config
         self.generator = generator
-
-    def classify(self, answer: str) -> str:
-        if answer.startswith("[ERROR"):
-            return "error"
-        answer_lower = answer.lower()
-        if any(phrase in answer_lower for phrase in self.evaluation_config.absence_phrases):
-            return "true negative"
-        return "false positive"
 
     def stratified_samples(self, pool: pd.DataFrame, n_samples: int) -> pd.DataFrame:
         groups = [
@@ -123,7 +131,7 @@ class Evaluator:
             judge_embed_model = OllamaEmbedding(model_name=self.evaluation_config.judge_embeddings_model_name)
             self.ragas_embeddings = LlamaIndexEmbeddingsWrapper(judge_embed_model)
 
-            self.metrics = [faithfulness, answer_relevancy, context_precision, context_recall, answer_correctness]
+            self.metrics = METRICS
             self.run_config = RunConfig(
                 timeout = 180,
                 max_workers = 4
@@ -132,155 +140,227 @@ class Evaluator:
             logging.info("ragas judge ready")
         except Exception as e:
             raise CustomException(e, sys)
-        
+
+    def judge_key(self, sample: dict) -> str:
+        payload = {
+            "cache_version": JUDGE_CACHE_VERSION,
+            "ragas_version": ragas.__version__,
+            "judge_model": self.evaluation_config.judge_model_name,
+            "embeddings_model": self.evaluation_config.judge_embeddings_model_name,
+            "metrics": METRIC_NAMES,
+            **{name: sample[name] for name in JUDGE_INPUTS},
+        }
+        return hashlib.md5(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+    def seed_judge_cache(self, cache: dict) -> int:
+        seed_rows = load_json(self.evaluation_config.seed_scores_path, [])
+        added = 0
+        for row in seed_rows:
+            key = self.judge_key(row)
+            if key not in cache:
+                cache[key] = {name: row[name] for name in METRIC_NAMES}
+                added += 1
+        logging.info(f"judge cache seeded with {added} scores from {self.evaluation_config.seed_scores_path}")
+        return added
+
     def evaluate_positive(self, results: list[dict]):
         logging.info("starting ragas evaluation")
         try:
+            config = self.evaluation_config
             clean_results = [r for r in results if not r["answer"].startswith("[ERROR")]
             logging.info(f"{len(clean_results)} usable after removing errors({len(results) - len(clean_results)} errors)")
 
-            output_path = self.evaluation_config.ragas_scores_path
-            if os.path.exists(output_path):
-                with open(output_path) as f:
-                    existing_scores = json.load(f)
-            else:
-                existing_scores = []
+            samples = [
+                {"user_input": r["question"], "response": r["answer"], "retrieved_contexts": r["contexts"], "reference": r["ground_truth"]}
+                for r in clean_results
+            ]
+            keys = [self.judge_key(s) for s in samples]
 
-            BATCH_SIZE = self.evaluation_config.batch_size
-            start_index = len(existing_scores)
-            n_batches = (len(clean_results) - 1) // BATCH_SIZE + 1 if clean_results else 0
+            cache = load_json(config.judge_cache_path, {})
+            if config.seed_scores_path:
+                self.seed_judge_cache(cache)
+                save_json(config.judge_cache_path, cache)
 
-            for i in range(start_index, len(clean_results), BATCH_SIZE):
-                batch = clean_results[i:i + BATCH_SIZE]
-                eval_batch = [
-                    {
-                        "user_input": r["question"],
-                        "response": r["answer"],
-                        "retrieved_contexts": r["contexts"],
-                        "reference": r["ground_truth"]
-                    }
-                    for r in batch
-                ]
-                batch_dataset = EvaluationDataset.from_list(eval_batch)
-                logging.info(f"ragas batch {i // BATCH_SIZE + 1}/{n_batches} ({len(batch)} examples)...")
+            usage = load_json(config.judge_usage_path, {"judged_total": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "batches": []})
+            to_judge = list(dict.fromkeys(k for k in keys if k not in cache))
+            from_cache = len(keys) - sum(k in to_judge for k in keys)
+            logging.info(f"judge cache: {from_cache} scores reused, {len(to_judge)} samples to judge")
+
+            sample_by_key = dict(zip(keys, samples))
+            batch_size = config.batch_size
+            n_batches = (len(to_judge) - 1) // batch_size + 1 if to_judge else 0
+
+            for b, start in enumerate(range(0, len(to_judge), batch_size), 1):
+                batch_keys = to_judge[start:start + batch_size]
+                logging.info(f"ragas batch {b}/{n_batches} ({len(batch_keys)} examples)...")
 
                 rs = evaluate(
-                    dataset = batch_dataset,
+                    dataset = EvaluationDataset.from_list([sample_by_key[k] for k in batch_keys]),
                     llm = self.ragas_llm,
                     embeddings = self.ragas_embeddings,
                     metrics = self.metrics,
-                    run_config = self.run_config
+                    run_config = self.run_config,
+                    token_usage_parser = get_token_usage_for_anthropic
                 )
-                batch_scores = rs.to_pandas().to_dict(orient="records")
+                batch_scores = rs.to_pandas()[METRIC_NAMES].to_dict(orient="records")
+                for key, scores in zip(batch_keys, batch_scores):
+                    cache[key] = scores
+                save_json(config.judge_cache_path, cache)
 
-                for meta, scores in zip(batch, batch_scores):
-                    existing_scores.append({"title": meta["title"], "category": meta["category"], **scores})
+                tokens = rs.total_tokens()
+                cost = tokens.cost(config.judge_input_price_per_mtok / 1e6, config.judge_output_price_per_mtok / 1e6)
+                usage["batches"].append({"size": len(batch_keys), "input_tokens": tokens.input_tokens, "output_tokens": tokens.output_tokens, "cost_usd": cost})
+                usage["judged_total"] += len(batch_keys)
+                usage["input_tokens"] += tokens.input_tokens
+                usage["output_tokens"] += tokens.output_tokens
+                usage["cost_usd"] += cost
+                save_json(config.judge_usage_path, usage)
 
-                save_json(output_path, existing_scores)
+                available = pd.DataFrame([cache[k] for k in keys if k in cache])
+                step = start + len(batch_keys)
+                mlflow.log_metrics({f"running_{name}": available[name].mean() for name in METRIC_NAMES}, step=step)
+                mlflow.log_metrics({"judge_input_tokens": usage["input_tokens"], "judge_output_tokens": usage["output_tokens"], "judge_cost_usd": usage["cost_usd"]}, step=step)
 
-                df_partial = pd.DataFrame(existing_scores)
-                for col in ["faithfulness", "answer_relevancy", "context_precision", "context_recall", "answer_correctness"]:
-                    mlflow.log_metric(col, df_partial[col].mean(), step=i)
+            score_rows = [
+                {"title": r["title"], "category": r["category"], **sample, **cache[key]}
+                for r, sample, key in zip(clean_results, samples, keys)
+            ]
+            save_json(config.ragas_scores_path, score_rows)
 
-            df_scores = pd.DataFrame(existing_scores)
-            metric_cols = ["faithfulness", "answer_relevancy", "context_precision", "context_recall", "answer_correctness"]
-            summary_global = df_scores[metric_cols].mean().to_dict()
-            summary_by_category = df_scores.groupby("category")[metric_cols].mean().reset_index().to_dict(orient="records")
+            df_scores = pd.DataFrame(score_rows)
+            summary_global = df_scores[METRIC_NAMES].mean().to_dict()
+            summary_by_category = df_scores.groupby("category")[METRIC_NAMES].mean().reset_index().to_dict(orient="records")
 
-            save_json(self.evaluation_config.summary_global_path, summary_global)
-            save_json(self.evaluation_config.summary_by_category_path, summary_by_category)
-            logging.info(f"ragas evaluation completed and saved at {output_path}")
+            save_json(config.summary_global_path, summary_global)
+            save_json(config.summary_by_category_path, summary_by_category)
+            logging.info(f"ragas evaluation completed and saved at {config.ragas_scores_path}")
 
-            return df_scores, summary_global, summary_by_category
-        
+            judge_report = {"from_cache": from_cache, "judged_now": len(to_judge), **{k: v for k, v in usage.items() if k != "batches"}}
+            return df_scores, summary_global, summary_by_category, judge_report
+
         except Exception as e:
             raise CustomException(e, sys)
 
     def evaluate_negative(self, results: list[dict]):
-        
-        classifications = [self.classify(r["answer"]) for r in results]
-        counts = Counter(classifications)
-        total_classifiable = counts["true negative"] + counts["false positive"]
-        fp_rate = counts["false positive"] / total_classifiable if total_classifiable else 0.0
+        outcomes = [
+            "error" if r["answer"].startswith("[ERROR") else score_answer("negative", r["answer"], r["contexts"])["outcome"]
+            for r in results
+        ]
+        counts = Counter(outcomes)
+        total_classifiable = counts["true_negative"] + counts["false_positive"] + counts["mixed"]
+        fp_rate = counts["false_positive"] / total_classifiable if total_classifiable else 0.0
 
         report = {
-            "true_negative" : counts["true negative"],
-            "false_positive" : counts["false positive"],
-            "error" : counts.get("error", 0),
+            "true_negative" : counts["true_negative"],
+            "false_positive" : counts["false_positive"],
+            "mixed" : counts["mixed"],
+            "error" : counts["error"],
             "false_positive_rate" : fp_rate
         }
-        logging.info(f"false positive rate : {fp_rate:.4f} ({counts['false positive']}/{total_classifiable})")
+        logging.info(f"false positive rate : {fp_rate:.4f} ({counts['false_positive']}/{total_classifiable})")
         save_json(self.evaluation_config.negative_report_path, report)
         logging.info(f"negative samples evaluation are saved at {self.evaluation_config.negative_report_path}")
         return report
 
-    def run(self) -> dict:
-        mlflow.set_tracking_uri(self.evaluation_config.mlflow_tracking_uri)
-        
+    def evaluate_answers(self, results: list[dict]) -> dict:
+        segments = load_gt_segments(self.evaluation_config.full_data_path)
+        rows = [
+            {"outcome": "error", "quote": None} if r["answer"].startswith("[ERROR")
+            else score_answer("positive", r["answer"], r["contexts"], segments.get((r["title"], r["question"]), []))
+            for r in results
+        ]
+        outcomes = Counter(row["outcome"] for row in rows)
+        quotes = Counter(row["quote"] for row in rows if row["quote"])
+        report = {
+            "n_positive": len(rows),
+            "correct_rate": outcomes["correct"] / len(rows) if rows else 0.0,
+            **{f"outcome_{name}": outcomes[name] for name in
+               ["correct", "missed", "wrong_passage", "uncertain", "gt_not_in_context", "mixed", "error"]},
+            **{f"quote_{name}": quotes[name] for name in ["exact", "formatting", "altered"]},
+        }
+        save_json(self.evaluation_config.answer_metrics_path, report)
+        logging.info(f"answer metrics saved at {self.evaluation_config.answer_metrics_path}")
+        return report
+
+    def start_mlflow_run(self, run_name: str | None = None):
+        config = self.evaluation_config
+        mlflow.set_tracking_uri(config.mlflow_tracking_uri)
+
         try:
             client = MlflowClient()
             client.search_experiments(max_results=1)
         except Exception as e:
             raise CustomException(e, sys)
 
-        mlflow.set_experiment(self.evaluation_config.mlflow_experiment_name)
+        mlflow.set_experiment(config.mlflow_experiment_name)
 
-        run_id_path = self.evaluation_config.mlflow_run_id_path
-        resumed = False
-
+        run_id_path = config.mlflow_run_id_path
         if os.path.exists(run_id_path):
             with open(run_id_path) as f:
                 run_id = json.load(f)["run_id"]
             try:
                 mlflow.start_run(run_id=run_id)
-                resumed = True
                 logging.info(f"resuming mlflow run {run_id}")
+                return
             except Exception:
                 logging.info(f"could not resume mlflow run {run_id}, start a new one")
 
-        if not resumed:
-            active_run = mlflow.start_run()
-            run_id = active_run.info.run_id
-            save_json(run_id_path, {"run_id": run_id})
-            logging.info(f"started new mlflow run {run_id}")
+        active_run = mlflow.start_run(run_name=run_name)
+        save_json(run_id_path, {"run_id": active_run.info.run_id})
+        logging.info(f"started new mlflow run {active_run.info.run_id}")
 
-
-        config_manager = ConfigurationManager()
+    def track(self, positive_results: list[dict], negative_results: list[dict],
+              run_name: str | None = None, tags: dict | None = None, extra_params: dict | None = None) -> dict:
+        self.start_mlflow_run(run_name)
 
         def prefixed(prefix, config_obj):
             return {f"{prefix}.{k}": v for k, v in vars(config_obj).items()}
 
+        config_manager = ConfigurationManager()
         params = {}
-
         params.update(prefixed("chunking", config_manager.get_chunking_config()))
         params.update(prefixed("embedding", config_manager.get_embedding_config()))
         params.update(prefixed("retrieval", config_manager.get_retrieval_config()))
         params.update(prefixed("generation", config_manager.get_generation_config()))
         params.update(prefixed("evaluation", self.evaluation_config))
+        params.update(extra_params or {})
+        params.update({"judge.cache_version": JUDGE_CACHE_VERSION, "judge.ragas_version": ragas.__version__})
         mlflow.log_params(params)
-        
+        mlflow.set_tags(tags or {})
+
+        self.initiate_evaluation()
+        _, summary_global, _, judge_report = self.evaluate_positive(positive_results)
+        negative_report = self.evaluate_negative(negative_results)
+        answer_report = self.evaluate_answers(positive_results)
+
+        mlflow.log_metrics(summary_global)
+        mlflow.log_metric("false_positive_rate", negative_report["false_positive_rate"])
+        mlflow.log_metrics({f"negative_{k}": v for k, v in negative_report.items() if k != "false_positive_rate"})
+        mlflow.log_metrics(answer_report)
+        mlflow.log_metrics({f"judge_{k}": v for k, v in judge_report.items()}, step=judge_report["judged_now"])
+        mlflow.set_tag("ragas_rejudged", str(judge_report["judged_now"] > 0).lower())
+
+        config = self.evaluation_config
+        for path in [config.summary_by_category_path, config.ragas_scores_path, config.answer_metrics_path, config.judge_usage_path]:
+            if os.path.exists(path):
+                mlflow.log_artifact(path)
+
+        mlflow.end_run()
+        config.mlflow_run_id_path.unlink(missing_ok=True)
+
+        report = {
+            "positive": summary_global,
+            "negative": negative_report,
+            "answers": answer_report,
+            "judge": judge_report,
+        }
+        logging.info(f"evaluation completed. Summary: {report}")
+        return report
+
+    def run(self) -> dict:
         positive_samples, negative_samples = self.build_eval_samples()
 
         positive_results = self.generator.run_batch(positive_samples, self.evaluation_config.positive_results_path)
         negative_results = self.generator.run_batch(negative_samples, self.evaluation_config.negative_results_path)
 
-        self.initiate_evaluation()
-        _, summary_global, _ = self.evaluate_positive(positive_results)
-        negative_report = self.evaluate_negative(negative_results)
-
-        for metric_name, value in summary_global.items():
-            mlflow.log_metric(metric_name, value)
-        mlflow.log_metric("false_positive_rate", negative_report["false_positive_rate"])
-
-        mlflow.log_artifact(self.evaluation_config.summary_by_category_path)
-        mlflow.log_artifact(self.evaluation_config.ragas_scores_path)
-
-        mlflow.end_run()
-        run_id_path.unlink(missing_ok=True)
-
-        report = {
-            "positive": summary_global,
-            "negative": negative_report
-        }
-        logging.info(f"evaluation completed. Summary: {report}")
-        return report
+        return self.track(positive_results, negative_results)
