@@ -179,9 +179,11 @@ class Evaluator:
             cache = load_json(config.judge_cache_path, {})
             if config.seed_scores_path:
                 self.seed_judge_cache(cache)
-                save_json(config.judge_cache_path, cache)
+            save_json(config.judge_cache_path, cache)
 
             usage = load_json(config.judge_usage_path, {"judged_total": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "batches": []})
+            save_json(config.judge_usage_path, usage)
+            usage_before = {name: usage[name] for name in ["input_tokens", "output_tokens", "cost_usd"]}
             to_judge = list(dict.fromkeys(k for k in keys if k not in cache))
             from_cache = len(keys) - sum(k in to_judge for k in keys)
             logging.info(f"judge cache: {from_cache} scores reused, {len(to_judge)} samples to judge")
@@ -219,7 +221,7 @@ class Evaluator:
                 available = pd.DataFrame([cache[k] for k in keys if k in cache])
                 step = start + len(batch_keys)
                 mlflow.log_metrics({f"running_{name}": available[name].mean() for name in METRIC_NAMES}, step=step)
-                mlflow.log_metrics({"judge_input_tokens": usage["input_tokens"], "judge_output_tokens": usage["output_tokens"], "judge_cost_usd": usage["cost_usd"]}, step=step)
+                mlflow.log_metrics({f"judge_{name}": usage[name] - before for name, before in usage_before.items()}, step=step)
 
             score_rows = [
                 {"title": r["title"], "category": r["category"], **sample, **cache[key]}
@@ -235,7 +237,13 @@ class Evaluator:
             save_json(config.summary_by_category_path, summary_by_category)
             logging.info(f"ragas evaluation completed and saved at {config.ragas_scores_path}")
 
-            judge_report = {"from_cache": from_cache, "judged_now": len(to_judge), **{k: v for k, v in usage.items() if k != "batches"}}
+            judge_report = {
+                "from_cache": from_cache,
+                "judged_now": len(to_judge),
+                **{name: usage[name] - before for name, before in usage_before.items()},
+                "judged_total": usage["judged_total"],
+                "cost_usd_total": usage["cost_usd"],
+            }
             return df_scores, summary_global, summary_by_category, judge_report
 
         except Exception as e:

@@ -125,7 +125,9 @@ def test_evaluate_positive_reuses_the_cache(tmp_path, judge):
     _, _, _, report = evaluator.evaluate_positive(results)
     assert judge.calls == [2, 1]
     assert report["from_cache"] == 3 and report["judged_now"] == 0
+    assert report["cost_usd"] == 0 and report["input_tokens"] == 0
     assert report["judged_total"] == 3
+    assert report["cost_usd_total"] == pytest.approx(300 * 1e-6 + 30 * 5e-6)
 
 def test_evaluate_positive_only_judges_changed_answers(tmp_path, judge):
     evaluator = make_evaluator(tmp_path)
@@ -170,6 +172,7 @@ def test_evaluate_positive_seeds_the_cache_from_existing_scores(tmp_path, judge)
     assert judge.calls == []
     assert report["from_cache"] == 3 and report["judged_now"] == 0
     assert summary == {name: 0.5 for name in METRIC_NAMES}
+    assert (tmp_path / "judge_cache.json").exists() and (tmp_path / "judge_usage.json").exists()
 
 
 # testing evaluate_negative function
