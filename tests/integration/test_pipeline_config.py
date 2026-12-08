@@ -18,6 +18,7 @@ EXPECTED_STAGES = [
     "agent_orchestration",
     "agent_generation",
     "evaluation",
+    "agent_evaluation",
     "feedback_monitor",
     "drift_monitoring_evaluation"
 ]

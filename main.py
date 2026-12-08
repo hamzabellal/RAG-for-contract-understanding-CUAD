@@ -8,6 +8,7 @@ from src.config.configuration import ConfigurationManager
 from src.exception import CustomException
 from src.logger import logging
 from src.pipeline.agent import AgentPipeline
+from src.pipeline.agent_evaluation import AgentEvaluationPipeline
 from src.pipeline.agent_generation import AgentGenerationPipeline
 from src.pipeline.chunking import ChunkingPipeline
 from src.pipeline.data_ingestion import DataIngestionPipeline
@@ -67,6 +68,19 @@ def run_evaluation():
     evaluator = EvaluationPipeline().main()
     evaluator.run()
 
+def run_agent_evaluation():
+    config_manager = ConfigurationManager()
+    agent_params = {f"agent.{k}": v for k, v in vars(config_manager.get_agent_config()).items()}
+    for arm in config_manager.config.agent_evaluation.arms:
+        evaluator = AgentEvaluationPipeline().main(arm)
+        config = evaluator.evaluation_config
+        with open(config.positive_results_path) as f:
+            positive_results = json.load(f)
+        with open(config.negative_results_path) as f:
+            negative_results = json.load(f)
+        evaluator.track(positive_results, negative_results, run_name=arm, tags={"arm": arm},
+                        extra_params=agent_params if arm == "agent" else None)
+
 def run_feedback_monitor():
     FeedbackMonitorPipeline().main()
 
@@ -83,6 +97,7 @@ PIPELINE_STAGES = {
     "agent_orchestration": run_agent_orchestration,
     "agent_generation": run_agent_generation,
     "evaluation": run_evaluation,
+    "agent_evaluation": run_agent_evaluation,
 }
 
 OPERATIONAL_STAGES = {

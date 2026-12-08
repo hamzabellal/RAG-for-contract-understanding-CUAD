@@ -156,3 +156,41 @@ stages:
         cache: false
     - artifacts/evaluation/summary_global.json:
         cache: false
+  agent_evaluation:
+    cmd: python main.py agent_evaluation
+    deps:
+    - artifacts/agent/negative_results.json
+    - artifacts/agent/positive_results.json
+    - artifacts/data_ingestion/full_data.jsonl.gz
+    - artifacts/evaluation/negative_results.json
+    - artifacts/evaluation/positive_results.json
+    - artifacts/evaluation/ragas_scores.json
+    - src/components/answer_metrics.py
+    - src/components/evaluation.py
+    - src/pipeline/agent_evaluation.py
+    params:
+    - evaluation.batch_size
+    - evaluation.judge_embeddings_model_name
+    - evaluation.judge_model_name
+    - config/config.yaml:
+      - agent_evaluation
+    outs:
+    - artifacts/agent/evaluation/agent/answer_metrics.json
+    - artifacts/agent/evaluation/agent/judge_usage.json
+    - artifacts/agent/evaluation/agent/negative_report.json
+    - artifacts/agent/evaluation/agent/ragas_scores.json
+    - artifacts/agent/evaluation/agent/summary_by_category.json
+    - artifacts/agent/evaluation/baseline/answer_metrics.json
+    - artifacts/agent/evaluation/baseline/judge_usage.json
+    - artifacts/agent/evaluation/baseline/negative_report.json
+    - artifacts/agent/evaluation/baseline/ragas_scores.json
+    - artifacts/agent/evaluation/baseline/summary_by_category.json
+    - artifacts/agent/evaluation/agent/judge_cache.json:
+        persist: true
+    - artifacts/agent/evaluation/baseline/judge_cache.json:
+        persist: true
+    metrics:
+    - artifacts/agent/evaluation/agent/summary_global.json:
+        cache: false
+    - artifacts/agent/evaluation/baseline/summary_global.json:
+        cache: false
