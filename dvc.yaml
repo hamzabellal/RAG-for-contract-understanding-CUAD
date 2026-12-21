@@ -55,16 +55,15 @@ stages:
     - artifacts/embeddings/indexing_report.json
     - artifacts/evaluation/negative_samples.json
     - artifacts/evaluation/positive_samples.json
+    - src/components/answer_postprocessing.py
     - src/components/generation.py
     - src/components/prompts.py
     - src/components/retrieval.py
     - src/pipeline/generation.py
     - src/pipeline/retrieval.py
     params:
-    - generation.llm_model_name
-    - generation.request_timeout
-    - generation.temperature
-    - generation.use_reasoning
+    - generation
+    - generation_versions
     - retrieval.embedding_model_name
     - retrieval.rerank_top_n
     - retrieval.rerank_top_n_tier3
@@ -118,21 +117,22 @@ stages:
     - artifacts/agent/negative_trajectories.json
     - artifacts/agent/positive_trajectories.json
   agent_generation:
-    cmd: python main.py agent_generation
-    deps:
-    - artifacts/agent/negative_trajectories.json
-    - artifacts/agent/positive_trajectories.json
-    - src/components/generation.py
-    - src/components/prompts.py
-    - src/pipeline/agent_generation.py
-    params:
-    - generation.llm_model_name
-    - generation.request_timeout
-    - generation.temperature
-    - generation.use_reasoning
-    outs:
-    - artifacts/agent/negative_results.json
-    - artifacts/agent/positive_results.json
+    foreach: ${generation_versions}
+    do:
+      cmd: python main.py agent_generation --generation-version ${key}
+      deps:
+      - artifacts/agent/negative_trajectories.json
+      - artifacts/agent/positive_trajectories.json
+      - src/components/answer_postprocessing.py
+      - src/components/generation.py
+      - src/components/prompts.py
+      - src/pipeline/agent_generation.py
+      params:
+      - generation.request_timeout
+      - generation_versions.${key}
+      outs:
+      - artifacts/agent/negative_results_${key}.json
+      - artifacts/agent/positive_results_${key}.json
   evaluation:
     cmd: python main.py evaluation
     deps:
@@ -159,8 +159,8 @@ stages:
   agent_evaluation:
     cmd: python main.py agent_evaluation
     deps:
-    - artifacts/agent/negative_results.json
-    - artifacts/agent/positive_results.json
+    - artifacts/agent/negative_results_v1.json
+    - artifacts/agent/positive_results_v1.json
     - artifacts/data_ingestion/full_data.jsonl.gz
     - artifacts/evaluation/negative_results.json
     - artifacts/evaluation/positive_results.json

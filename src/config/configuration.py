@@ -91,26 +91,35 @@ class ConfigurationManager:
 
         return retrieval_config
 
-    def get_generation_config(self) -> GenerationConfig:
+    def get_generation_config(self, version: str | None = None) -> GenerationConfig:
         config = self.config.generation
         params = self.params.generation
+        version = version or params.version
+        recipe = self.params.generation_versions[version]
 
         create_directories([config.root_dir])
 
         generation_config = GenerationConfig(
             root_dir = Path(config.root_dir),
             ollama_base_url = os.environ.get("OLLAMA_BASE_URL", config.ollama_base_url),
-            llm_model_name = params.llm_model_name,
+            llm_model_name = recipe.llm_model_name,
             request_timeout = params.request_timeout,
-            temperature = params.temperature,
-            use_reasoning = params.use_reasoning
+            temperature = recipe.temperature,
+            use_reasoning = recipe.use_reasoning,
+            version = version,
+            prompt_version = recipe.prompt_version,
+            context_window = recipe.context_window,
+            max_output_tokens = recipe.max_output_tokens,
+            thinking = recipe.thinking,
+            postprocess = recipe.postprocess
         )
 
         return generation_config
 
-    def get_agent_config(self) -> AgentConfig:
+    def get_agent_config(self, version: str | None = None) -> AgentConfig:
         config = self.config.agent
         params = self.params.agent
+        version = version or self.params.generation.version
 
         create_directories([config.root_dir])
 
@@ -118,8 +127,8 @@ class ConfigurationManager:
             root_dir = Path(config.root_dir),
             positive_trajectories_path = Path(config.positive_trajectories_path),
             negative_trajectories_path = Path(config.negative_trajectories_path),
-            positive_results_path = Path(config.positive_results_path),
-            negative_results_path = Path(config.negative_results_path),
+            positive_results_path = Path(config.positive_results_path.format(version=version)),
+            negative_results_path = Path(config.negative_results_path.format(version=version)),
             orchestrator_model_name = params.orchestrator_model_name,
             max_iterations = params.max_iterations,
             max_tokens = params.max_tokens,

@@ -24,10 +24,19 @@ retrieval:
   rerank_top_n_tier3: 5
 
 generation:
-  llm_model_name: "qwen2.5:7b"
+  version: "v1"           # generation version served by the API
   request_timeout: 180
-  temperature: 0.0
-  use_reasoning: true
+
+generation_versions:      # one complete recipe per version; never edit a version once it has been measured
+  v1:
+    llm_model_name: "qwen2.5:7b"
+    temperature: 0.0
+    use_reasoning: true
+    prompt_version: "v1"
+    context_window: null  # null = the model's own default (32k for qwen2.5)
+    max_output_tokens: null
+    thinking: null
+    postprocess: false
 
 agent:
   orchestrator_model_name: "claude-haiku-4-5"

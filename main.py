@@ -55,9 +55,9 @@ def run_agent_orchestration():
     agent.run_orchestration_batch(positive_samples, agent_config.positive_trajectories_path)
     agent.run_orchestration_batch(negative_samples, agent_config.negative_trajectories_path)
 
-def run_agent_generation():
-    generator = AgentGenerationPipeline().main()
-    agent_config = ConfigurationManager().get_agent_config()
+def run_agent_generation(version: str | None = None):
+    generator = AgentGenerationPipeline().main(version)
+    agent_config = ConfigurationManager().get_agent_config(generator.generation_config.version)
     for trajectories_path, results_path in [
         (agent_config.positive_trajectories_path, agent_config.positive_results_path),
         (agent_config.negative_trajectories_path, agent_config.negative_results_path),
@@ -118,10 +118,10 @@ OPERATIONAL_STAGES = {
 
 STAGES = {**PIPELINE_STAGES, **OPERATIONAL_STAGES}
 
-def run_stage(name):
+def run_stage(name, **options):
     logging.info(f"stage {name} started")
     try:
-        STAGES[name]()
+        STAGES[name](**options)
     except Exception as e:
         raise CustomException(e, sys)
     logging.info(f"stage {name} completed\n\n")
@@ -130,8 +130,14 @@ def run_stage(name):
 def main():
     parser = argparse.ArgumentParser(description="Run the CUAD RAG pipeline")
     parser.add_argument("stage", nargs="?", choices=list(STAGES), help="stage to run; omit to run all stages in order")
+    parser.add_argument("--generation-version", help="generation version for agent_generation (default: generation.version)")
     args = parser.parse_args()
+    if args.generation_version and args.stage != "agent_generation":
+        parser.error("--generation-version only applies to the agent_generation stage")
 
+    if args.generation_version:
+        run_stage(args.stage, version=args.generation_version)
+        return
     stages = [args.stage] if args.stage else list(PIPELINE_STAGES)
     for name in stages:
         run_stage(name)

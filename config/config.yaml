@@ -33,8 +33,8 @@ agent:
   root_dir: artifacts/agent
   positive_trajectories_path: artifacts/agent/positive_trajectories.json
   negative_trajectories_path: artifacts/agent/negative_trajectories.json
-  positive_results_path: artifacts/agent/positive_results.json
-  negative_results_path: artifacts/agent/negative_results.json
+  positive_results_path: artifacts/agent/positive_results_{version}.json
+  negative_results_path: artifacts/agent/negative_results_{version}.json
 
 agent_evaluation:
   mlflow_tracking_uri: "http://localhost:5001"
@@ -55,8 +55,8 @@ agent_evaluation:
       mlflow_run_id_path: artifacts/agent/evaluation/baseline/mlflow_run.json
     agent:
       root_dir: artifacts/agent/evaluation/agent
-      positive_results_path: artifacts/agent/positive_results.json
-      negative_results_path: artifacts/agent/negative_results.json
+      positive_results_path: artifacts/agent/positive_results_v1.json
+      negative_results_path: artifacts/agent/negative_results_v1.json
       seed_scores_path: null
       ragas_scores_path: artifacts/agent/evaluation/agent/ragas_scores.json
       summary_global_path: artifacts/agent/evaluation/agent/summary_global.json

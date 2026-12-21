@@ -55,6 +55,7 @@ class GenerationConfig:
     request_timeout: int
     temperature: float
     use_reasoning: bool  
+    version: str = "v1"
     prompt_version: str = "v1"
     context_window: int | None = None
     max_output_tokens: int | None = None
