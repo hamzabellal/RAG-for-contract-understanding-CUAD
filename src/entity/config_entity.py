@@ -54,7 +54,12 @@ class GenerationConfig:
     llm_model_name: str
     request_timeout: int
     temperature: float
-    use_reasoning: bool
+    use_reasoning: bool  
+    prompt_version: str = "v1"
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    thinking: bool | None = None
+    postprocess: bool = False
 
 @dataclass(frozen=True)
 class AgentConfig:

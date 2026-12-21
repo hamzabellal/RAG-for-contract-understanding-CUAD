@@ -6,7 +6,8 @@ from pathlib import Path
 from llama_index.llms.ollama import Ollama
 from tqdm import tqdm
 
-from src.components.prompts import PROMPT, REASONING_INSTRUCTION
+from src.components.answer_postprocessing import postprocess
+from src.components.prompts import PROMPT_VERSIONS
 from src.components.retrieval import Retrieval
 from src.entity.config_entity import GenerationConfig
 from src.exception import CustomException
@@ -37,14 +38,24 @@ class Generator:
     def initiate_generation(self):
         logging.info("Preparing llm model and prompt setup for generation")
         try:
+            config = self.generation_config
+            options = {}
+            if config.context_window is not None:
+                options["context_window"] = config.context_window
+            if config.max_output_tokens is not None:
+                options["additional_kwargs"] = {"num_predict": config.max_output_tokens}
+            if config.thinking is not None:
+                options["thinking"] = config.thinking
+
             self.llm = Ollama(
-                model = self.generation_config.llm_model_name,
-                base_url = self.generation_config.ollama_base_url,
-                request_timeout = self.generation_config.request_timeout,
-                temperature = self.generation_config.temperature
+                model = config.llm_model_name,
+                base_url = config.ollama_base_url,
+                request_timeout = config.request_timeout,
+                temperature = config.temperature,
+                **options
             )
 
-            self.prompt_template = PROMPT
+            self.prompt_template, self.reasoning_instruction = PROMPT_VERSIONS[config.prompt_version]
         except Exception as e:
             raise CustomException(e, sys)
 
@@ -54,12 +65,15 @@ class Generator:
 
         if self.generation_config.use_reasoning:
             idx = prompt.rfind("Answer:")
-            prompt = prompt[:idx] + REASONING_INSTRUCTION
+            prompt = prompt[:idx] + self.reasoning_instruction
 
         response = self.llm.complete(prompt)
         raw = str(response)
         answer = self._extract_answer(raw)
-        return {"answer": answer, "contexts": chunks, "raw": raw, **self._ollama_stats(response)}
+        output = {"answer": answer, "contexts": chunks, "raw": raw, **self._ollama_stats(response)}
+        if self.generation_config.postprocess:
+            output.update(postprocess(raw, answer, chunks))
+        return output
 
     def generate(self, question: str, title: str) -> dict:
         retrieved_chunks = self.retriever.retrieve(question, title)
