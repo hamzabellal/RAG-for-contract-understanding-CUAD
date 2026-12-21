@@ -70,8 +70,9 @@ def run_evaluation():
     evaluator = EvaluationPipeline().main()
     evaluator.run()
 
-def run_agent_evaluation():
+def run_agent_evaluation(arm: str | None = None):
     config_manager = ConfigurationManager()
+    arms = config_manager.config.agent_evaluation.arms
     agent_config = config_manager.get_agent_config()
     trajectories = []
     for path in [agent_config.positive_trajectories_path, agent_config.negative_trajectories_path]:
@@ -82,15 +83,15 @@ def run_agent_evaluation():
         "extra_metrics": summarize_trajectories(trajectories),
         "prompts": {"orchestrator_system_prompt": ORCHESTRATOR_SYSTEM_PROMPT},
     }
-    for arm in config_manager.config.agent_evaluation.arms:
-        evaluator = AgentEvaluationPipeline().main(arm)
+    for name in [arm] if arm else list(arms):
+        evaluator = AgentEvaluationPipeline().main(name)
         config = evaluator.evaluation_config
         with open(config.positive_results_path) as f:
             positive_results = json.load(f)
         with open(config.negative_results_path) as f:
             negative_results = json.load(f)
-        evaluator.track(positive_results, negative_results, run_name=arm, tags={"arm": arm},
-                        **(agent_extras if arm == "agent" else {}))
+        evaluator.track(positive_results, negative_results, run_name=name, tags={"arm": name},
+                        **(agent_extras if arms[name].agent else {}))
 
 def run_feedback_monitor():
     FeedbackMonitorPipeline().main()
@@ -131,12 +132,18 @@ def main():
     parser = argparse.ArgumentParser(description="Run the CUAD RAG pipeline")
     parser.add_argument("stage", nargs="?", choices=list(STAGES), help="stage to run; omit to run all stages in order")
     parser.add_argument("--generation-version", help="generation version for agent_generation (default: generation.version)")
+    parser.add_argument("--arm", help="arm for agent_evaluation (default: all arms)")
     args = parser.parse_args()
     if args.generation_version and args.stage != "agent_generation":
         parser.error("--generation-version only applies to the agent_generation stage")
+    if args.arm and args.stage != "agent_evaluation":
+        parser.error("--arm only applies to the agent_evaluation stage")
 
     if args.generation_version:
         run_stage(args.stage, version=args.generation_version)
+        return
+    if args.arm:
+        run_stage(args.stage, arm=args.arm)
         return
     stages = [args.stage] if args.stage else list(PIPELINE_STAGES)
     for name in stages:

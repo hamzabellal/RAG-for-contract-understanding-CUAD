@@ -101,6 +101,7 @@ class EvaluationConfig:
     judge_cache_path: Path
     judge_usage_path: Path
     seed_scores_path: Path | None = None
+    generation_version: str | None = None
 
 @dataclass(frozen=True)
 class ApiConfig:

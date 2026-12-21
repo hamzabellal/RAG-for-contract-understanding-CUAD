@@ -7,7 +7,8 @@ import pytest
 from ragas.cost import TokenUsage
 
 from src.components import evaluation
-from src.components.evaluation import METRIC_NAMES, Evaluator
+from src.components.evaluation import METRIC_NAMES, Evaluator, generation_prompts
+from src.components.prompts import PROMPT_VERSIONS
 from src.exception import CustomException
 
 
@@ -199,6 +200,11 @@ def test_evaluate_answers_scores_positive_outcomes(tmp_path, monkeypatch):
 
 
 # testing the tracking helpers
+def test_generation_prompts_follow_the_prompt_version():
+    for version, (template, reasoning) in PROMPT_VERSIONS.items():
+        assert generation_prompts(version) == {"generation_prompt": template.template, "reasoning_instruction": reasoning}
+    assert generation_prompts("v1") != generation_prompts("v2")
+
 def test_drop_plumbing_keeps_data_paths_and_experiment_name():
     params = {"evaluation.positive_samples_path": "s.json", "evaluation.positive_results_path": "r.json",
               "evaluation.full_data_path": "f.gz", "evaluation.seed_scores_path": None,

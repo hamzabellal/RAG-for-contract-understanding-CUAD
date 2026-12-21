@@ -75,3 +75,10 @@ def test_every_generation_version_is_complete_and_known():
         assert config.version == version
         assert config.prompt_version in PROMPT_VERSIONS
         assert config_manager.get_agent_config(version).negative_results_path.name == f"negative_results_{version}.json"
+
+
+def test_every_agent_evaluation_arm_names_a_known_generation_version():
+    config_manager = ConfigurationManager()
+    for arm in config_manager.config.agent_evaluation.arms:
+        config = config_manager.get_agent_evaluation_config(arm)
+        assert config.generation_version in config_manager.params.generation_versions

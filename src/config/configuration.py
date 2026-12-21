@@ -204,7 +204,8 @@ class ConfigurationManager:
             answer_metrics_path = Path(arm_config.answer_metrics_path),
             judge_cache_path = Path(arm_config.judge_cache_path),
             judge_usage_path = Path(arm_config.judge_usage_path),
-            seed_scores_path = Path(arm_config.seed_scores_path) if arm_config.seed_scores_path else None
+            seed_scores_path = Path(arm_config.seed_scores_path) if arm_config.seed_scores_path else None,
+            generation_version = arm_config.generation_version
         )
 
         return agent_evaluation_config

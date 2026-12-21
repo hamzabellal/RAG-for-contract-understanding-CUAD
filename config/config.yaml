@@ -41,6 +41,8 @@ agent_evaluation:
   mlflow_experiment_name: "agent_vs_baseline"
   arms:
     baseline:
+      generation_version: v1
+      agent: false
       root_dir: artifacts/agent/evaluation/baseline
       positive_results_path: artifacts/evaluation/positive_results.json
       negative_results_path: artifacts/evaluation/negative_results.json
@@ -54,6 +56,8 @@ agent_evaluation:
       judge_usage_path: artifacts/agent/evaluation/baseline/judge_usage.json
       mlflow_run_id_path: artifacts/agent/evaluation/baseline/mlflow_run.json
     agent:
+      generation_version: v1
+      agent: true
       root_dir: artifacts/agent/evaluation/agent
       positive_results_path: artifacts/agent/positive_results_v1.json
       negative_results_path: artifacts/agent/negative_results_v1.json
