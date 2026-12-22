@@ -598,3 +598,51 @@ stages:
       hash: md5
       md5: 2a3e67486b9a411816f278ca2135fab8
       size: 209
+  agent_generation@v2:
+    cmd: python main.py agent_generation --generation-version v2
+    deps:
+    - path: artifacts/agent/negative_trajectories.json
+      hash: md5
+      md5: 498f9681ae2bf70d39ce099719847066
+      size: 3952866
+    - path: artifacts/agent/positive_trajectories.json
+      hash: md5
+      md5: 8b9f49b70de529d5f92886eb12de5d4b
+      size: 5096542
+    - path: src/components/answer_postprocessing.py
+      hash: md5
+      md5: a7a00ad01af04941bc860f7fffd03753
+      size: 3527
+    - path: src/components/generation.py
+      hash: md5
+      md5: a5df32cc9fa2c7c8a970bdd561dd0f47
+      size: 5854
+    - path: src/components/prompts.py
+      hash: md5
+      md5: d920e2aa9f5334036f70189428787e8e
+      size: 6745
+    - path: src/pipeline/agent_generation.py
+      hash: md5
+      md5: 564bf903e215131c8eb4c16c1ff17584
+      size: 905
+    params:
+      params.yaml:
+        generation.request_timeout: 180
+        generation_versions.v2:
+          llm_model_name: qwen3.5:4b
+          temperature: 0.0
+          use_reasoning: true
+          prompt_version: v2
+          context_window: 8192
+          max_output_tokens: 1536
+          thinking: false
+          postprocess: true
+    outs:
+    - path: artifacts/agent/negative_results_v2.json
+      hash: md5
+      md5: cf6317d5551e09aea763bc486957b253
+      size: 1407518
+    - path: artifacts/agent/positive_results_v2.json
+      hash: md5
+      md5: 4981099e055aadb70b05c04e9a73d36b
+      size: 2640412
