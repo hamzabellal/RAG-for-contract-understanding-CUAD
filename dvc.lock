@@ -646,3 +646,121 @@ stages:
       hash: md5
       md5: 4981099e055aadb70b05c04e9a73d36b
       size: 2640412
+  agent_evaluation@agent_v2:
+    cmd: python main.py agent_evaluation --arm agent_v2
+    deps:
+    - path: artifacts/agent/negative_results_v2.json
+      hash: md5
+      md5: cf6317d5551e09aea763bc486957b253
+      size: 1407518
+    - path: artifacts/agent/negative_trajectories.json
+      hash: md5
+      md5: 498f9681ae2bf70d39ce099719847066
+      size: 3952866
+    - path: artifacts/agent/positive_results_v2.json
+      hash: md5
+      md5: 4981099e055aadb70b05c04e9a73d36b
+      size: 2640412
+    - path: artifacts/agent/positive_trajectories.json
+      hash: md5
+      md5: 8b9f49b70de529d5f92886eb12de5d4b
+      size: 5096542
+    - path: artifacts/data_ingestion/full_data.jsonl.gz
+      hash: md5
+      md5: 41c7bb118f091edc7362cbe991e048fa
+      size: 382438526
+    - path: artifacts/evaluation/ragas_scores.json
+      hash: md5
+      md5: 3dffa9e021ca7dd68eca286a61221cc6
+      size: 1738882
+    - path: src/components/agent.py
+      hash: md5
+      md5: 4b7606d692ecfef47d8ff6d678882877
+      size: 10068
+    - path: src/components/agent_prompts.py
+      hash: md5
+      md5: b8284d8204d5a0e5d3f70548837ecae4
+      size: 1000
+    - path: src/components/answer_metrics.py
+      hash: md5
+      md5: 70dc2c921df405a85a2d9fd62a83d589
+      size: 4014
+    - path: src/components/evaluation.py
+      hash: md5
+      md5: de3a2e9a49b662d5ad060c94c1fd0232
+      size: 19343
+    - path: src/components/prompts.py
+      hash: md5
+      md5: d920e2aa9f5334036f70189428787e8e
+      size: 6745
+    - path: src/pipeline/agent_evaluation.py
+      hash: md5
+      md5: a4f6f79988c7dcdab2a2fe92865c1d93
+      size: 925
+    params:
+      params.yaml:
+        evaluation.batch_size: 20
+        evaluation.judge_embeddings_model_name: nomic-embed-text
+        evaluation.judge_model_name: claude-haiku-4-5
+        generation_versions.v2:
+          llm_model_name: qwen3.5:4b
+          temperature: 0.0
+          use_reasoning: true
+          prompt_version: v2
+          context_window: 8192
+          max_output_tokens: 1536
+          thinking: false
+          postprocess: true
+      config/config.yaml:
+        agent_evaluation.arms.agent_v2:
+          generation_version: v2
+          agent: true
+          root_dir: artifacts/agent/evaluation/agent_v2
+          positive_results_path: artifacts/agent/positive_results_v2.json
+          negative_results_path: artifacts/agent/negative_results_v2.json
+          seed_scores_path: artifacts/agent/evaluation/agent/ragas_scores.json
+          ragas_scores_path: 
+            artifacts/agent/evaluation/agent_v2/ragas_scores.json
+          summary_global_path: 
+            artifacts/agent/evaluation/agent_v2/summary_global.json
+          summary_by_category_path: 
+            artifacts/agent/evaluation/agent_v2/summary_by_category.json
+          negative_report_path: 
+            artifacts/agent/evaluation/agent_v2/negative_report.json
+          answer_metrics_path: 
+            artifacts/agent/evaluation/agent_v2/answer_metrics.json
+          judge_cache_path: artifacts/agent/evaluation/agent_v2/judge_cache.json
+          judge_usage_path: artifacts/agent/evaluation/agent_v2/judge_usage.json
+          mlflow_run_id_path: 
+            artifacts/agent/evaluation/agent_v2/mlflow_run.json
+        agent_evaluation.mlflow_experiment_name: agent_vs_baseline
+        agent_evaluation.mlflow_tracking_uri: http://localhost:5001
+    outs:
+    - path: artifacts/agent/evaluation/agent_v2/answer_metrics.json
+      hash: md5
+      md5: 2ed99c797adf3afcff261cd24bcae275
+      size: 314
+    - path: artifacts/agent/evaluation/agent_v2/judge_cache.json
+      hash: md5
+      md5: a965e4ccf6b6bd26b69231ff66bc3c27
+      size: 79443
+    - path: artifacts/agent/evaluation/agent_v2/judge_usage.json
+      hash: md5
+      md5: 01631050385dc8285e34c1bca555108f
+      size: 1075
+    - path: artifacts/agent/evaluation/agent_v2/negative_report.json
+      hash: md5
+      md5: 62eb001207abfa7e7ea6868c52d7b2b8
+      size: 124
+    - path: artifacts/agent/evaluation/agent_v2/ragas_scores.json
+      hash: md5
+      md5: fde82d63ab13ed76117432545893f8cd
+      size: 2253533
+    - path: artifacts/agent/evaluation/agent_v2/summary_by_category.json
+      hash: md5
+      md5: 7dd2bb3fdf0ec6eaffb169ca07f610ce
+      size: 9945
+    - path: artifacts/agent/evaluation/agent_v2/summary_global.json
+      hash: md5
+      md5: cc8e784ac6faacda4e5d9a62e75331a3
+      size: 207
