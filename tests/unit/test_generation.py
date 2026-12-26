@@ -1,7 +1,13 @@
 from pathlib import Path
 
+from src.components.answer_postprocessing import ABSTAIN_ANSWER
 from src.components.generation import Generator
-from src.components.prompts import PROMPT, REASONING_INSTRUCTION
+from src.components.prompts import (
+    PROMPT,
+    PROMPT_V2,
+    REASONING_INSTRUCTION,
+    REASONING_INSTRUCTION_V2,
+)
 from src.entity.config_entity import GenerationConfig
 
 generator = Generator(config=None, retriever=None)
@@ -42,12 +48,33 @@ class FakeRetriever:
         return self.chunks
 
 
-def make_generator(use_reasoning: bool, reply: str, retriever=None) -> Generator:
-    config = GenerationConfig(root_dir=Path("."), ollama_base_url="", llm_model_name="", request_timeout=0, temperature=0.0, use_reasoning=use_reasoning)
-    gen = Generator(config=config, retriever=retriever)
+def make_config(use_reasoning: bool = True, **versioned) -> GenerationConfig:
+    return GenerationConfig(root_dir=Path("."), ollama_base_url="", llm_model_name="", request_timeout=0,
+                            temperature=0.0, use_reasoning=use_reasoning, **versioned)
+
+
+def make_generator(use_reasoning: bool, reply: str, retriever=None, **versioned) -> Generator:
+    gen = Generator(config=make_config(use_reasoning, **versioned), retriever=retriever)
+    gen.initiate_generation()
     gen.llm = FakeLLM(reply)
-    gen.prompt_template = PROMPT
     return gen
+
+
+# testing initiate_generation: the defaults keep the production behaviour, a version changes only what it sets
+def test_defaults_keep_the_production_llm_and_prompt():
+    gen = Generator(config=make_config(), retriever=None)
+    gen.initiate_generation()
+    assert gen.prompt_template is PROMPT and gen.reasoning_instruction is REASONING_INSTRUCTION
+    assert gen.llm.context_window == -1 and gen.llm.additional_kwargs == {} and gen.llm.thinking is None
+
+
+def test_versioned_config_sets_prompt_and_llm_options():
+    gen = Generator(config=make_config(prompt_version="v2", context_window=8192, max_output_tokens=1536,
+                                       thinking=False), retriever=None)
+    gen.initiate_generation()
+    assert gen.prompt_template is PROMPT_V2 and gen.reasoning_instruction is REASONING_INSTRUCTION_V2
+    assert gen.llm.context_window == 8192 and gen.llm.additional_kwargs == {"num_predict": 1536}
+    assert gen.llm.thinking is False
 
 
 def test_generate_from_chunks_puts_chunks_in_prompt():
@@ -71,6 +98,30 @@ def test_generate_uses_retrieved_chunks():
     assert output["contexts"] == ["retrieved chunk"]
     assert "retrieved chunk" in gen.llm.prompt
 
+def test_without_postprocess_the_output_keys_are_unchanged():
+    gen = make_generator(use_reasoning=True, reply="Reasoning: x\nAnswer: clause A")
+    output = gen.generate_from_chunks("Q?", ["chunk one"])
+    assert set(output) == {"answer", "contexts", "raw", "prompt_tokens", "output_tokens",
+                           "prompt_s", "output_s", "load_s", "generation_s"}
+
+
+CLAUSE = "Either party may terminate this Agreement upon thirty (30) days prior written notice to the other party."
+
+
+def test_postprocess_grounds_the_answer_and_keeps_the_model_answer():
+    gen = make_generator(use_reasoning=True, reply=f"Reasoning: x\nDecision: PRESENT\nAnswer: **{CLAUSE}**",
+                         prompt_version="v2", postprocess=True)
+    output = gen.generate_from_chunks("Q?", [f"1. Term. {CLAUSE}"])
+    assert gen.llm.prompt.endswith(REASONING_INSTRUCTION_V2)
+    assert output["answer"] == CLAUSE and output["model_answer"] == f"**{CLAUSE}**"
+    assert output["decision"] == "PRESENT" and not output["overridden"]
+
+
+def test_postprocess_enforces_an_absent_decision():
+    gen = make_generator(use_reasoning=True, reply=f"Reasoning: x\nDecision: ABSENT\nAnswer: {CLAUSE}",
+                         prompt_version="v2", postprocess=True)
+    output = gen.generate_from_chunks("Q?", [f"1. Term. {CLAUSE}"])
+    assert output["answer"] == ABSTAIN_ANSWER and output["overridden"]
 
 # testing the raw reasoning and the Ollama stats returned by generate_from_chunks
 class FakeOllamaResponse:

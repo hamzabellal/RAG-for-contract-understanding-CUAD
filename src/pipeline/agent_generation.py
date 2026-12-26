@@ -10,9 +10,9 @@ STAGE_NAME = "AGENT GENERATION"
 class AgentGenerationPipeline:
     def __init__(self):
         pass
-    def main(self):
+    def main(self, version: str | None = None):
         config = ConfigurationManager()
-        generator = Generator(config.get_generation_config(), retriever=None)
+        generator = Generator(config.get_generation_config(version), retriever=None)
         generator.initiate_generation()
         return generator
 

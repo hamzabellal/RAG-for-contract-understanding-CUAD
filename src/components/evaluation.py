@@ -26,7 +26,7 @@ from ragas.run_config import RunConfig
 
 from src.components.answer_metrics import load_gt_segments, score_answer
 from src.components.generation import Generator
-from src.components.prompts import PROMPT, REASONING_INSTRUCTION
+from src.components.prompts import PROMPT_VERSIONS
 from src.config.configuration import ConfigurationManager
 from src.entity.config_entity import EvaluationConfig
 from src.exception import CustomException
@@ -67,6 +67,11 @@ def file_fingerprint(path) -> str | None:
         for block in iter(lambda: f.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def generation_prompts(prompt_version: str) -> dict:
+    template, reasoning = PROMPT_VERSIONS[prompt_version]
+    return {"generation_prompt": template.template, "reasoning_instruction": reasoning}
 
 
 def drop_plumbing(params: dict) -> dict:
@@ -352,17 +357,18 @@ class Evaluator:
               extra_metrics: dict | None = None, prompts: dict | None = None) -> dict:
         self.start_mlflow_run(run_name)
         config = self.evaluation_config
-        prompts = {"generation_prompt": PROMPT.template, "reasoning_instruction": REASONING_INSTRUCTION, **(prompts or {})}
+        config_manager = ConfigurationManager()
+        generation_config = config_manager.get_generation_config(config.generation_version)
+        prompts = {**generation_prompts(generation_config.prompt_version), **(prompts or {})}
 
         def prefixed(prefix, config_obj):
             return {f"{prefix}.{k}": v for k, v in vars(config_obj).items()}
 
-        config_manager = ConfigurationManager()
         params = {}
         params.update(prefixed("chunking", config_manager.get_chunking_config()))
         params.update(prefixed("embedding", config_manager.get_embedding_config()))
         params.update(prefixed("retrieval", config_manager.get_retrieval_config()))
-        params.update(prefixed("generation", config_manager.get_generation_config()))
+        params.update(prefixed("generation", generation_config))
         params.update(prefixed("evaluation", self.evaluation_config))
         params.update(extra_params or {})
         params.update({"judge.cache_version": JUDGE_CACHE_VERSION, "judge.ragas_version": ragas.__version__})

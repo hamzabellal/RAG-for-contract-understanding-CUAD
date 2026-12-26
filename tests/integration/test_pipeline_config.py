@@ -5,6 +5,7 @@ from pathlib import Path
 import yaml
 
 from main import PIPELINE_STAGES
+from src.components.prompts import PROMPT_VERSIONS
 from src.config.configuration import ConfigurationManager
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -58,3 +59,26 @@ def test_main_stages_match_dvc_yaml_stages():
     main_stage_names = set(PIPELINE_STAGES)
 
     assert dvc_stage_names == main_stage_names
+
+
+def test_generation_config_follows_the_served_version():
+    config_manager = ConfigurationManager()
+    served = config_manager.params.generation.version
+    assert config_manager.get_generation_config().version == served
+    assert config_manager.get_agent_config().positive_results_path.name == f"positive_results_{served}.json"
+
+
+def test_every_generation_version_is_complete_and_known():
+    config_manager = ConfigurationManager()
+    for version in config_manager.params.generation_versions:
+        config = config_manager.get_generation_config(version)
+        assert config.version == version
+        assert config.prompt_version in PROMPT_VERSIONS
+        assert config_manager.get_agent_config(version).negative_results_path.name == f"negative_results_{version}.json"
+
+
+def test_every_agent_evaluation_arm_names_a_known_generation_version():
+    config_manager = ConfigurationManager()
+    for arm in config_manager.config.agent_evaluation.arms:
+        config = config_manager.get_agent_evaluation_config(arm)
+        assert config.generation_version in config_manager.params.generation_versions

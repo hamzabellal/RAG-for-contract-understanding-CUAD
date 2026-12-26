@@ -54,7 +54,13 @@ class GenerationConfig:
     llm_model_name: str
     request_timeout: int
     temperature: float
-    use_reasoning: bool
+    use_reasoning: bool  
+    version: str = "v1"
+    prompt_version: str = "v1"
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    thinking: bool | None = None
+    postprocess: bool = False
 
 @dataclass(frozen=True)
 class AgentConfig:
@@ -95,6 +101,7 @@ class EvaluationConfig:
     judge_cache_path: Path
     judge_usage_path: Path
     seed_scores_path: Path | None = None
+    generation_version: str | None = None
 
 @dataclass(frozen=True)
 class ApiConfig:
