@@ -18,14 +18,14 @@ from src.api.schemas import (
 )
 from src.config.configuration import ConfigurationManager
 from src.logger import logging
-from src.pipeline.generation import GenerationPipeline
+from src.pipeline.agent import AgentPipeline
 from src.utils import extract_category, get_db_connection, hash_password
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logging.info("loading retrieval and generation pipeline...")
-    app.state.generator = GenerationPipeline().main()
+    logging.info("loading retrieval, generation and agent pipeline...")
+    app.state.agent = AgentPipeline().main()
 
     logging.info("preparing database tables...")
     app.state.api_config = ConfigurationManager().get_api_config()
@@ -97,7 +97,7 @@ def health():
 
 @app.get("/contracts", response_model=list[str])
 def list_contracts(user: UserPublic = Depends(get_current_user)):
-    titles = app.state.generator.retriever.chunks_df["title"].unique().tolist()
+    titles = app.state.agent.retriever.chunks_df["title"].unique().tolist()
     return sorted(titles)
 
 
@@ -125,9 +125,11 @@ def my_history(user: UserPublic = Depends(get_current_user)):
 @app.post("/contracts/{title}/questions", response_model=AnswerResponse)
 def ask_question(title: str, request: QuestionRequest, user: UserPublic = Depends(get_current_user)):
     try:
-        result = app.state.generator.generate(request.question, title)
+        result = app.state.agent.answer(request.question, title)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+    logging.info(f"agent answer: {result['turns']} turns, {len(result['searches'])} searches, "
+                 f"cost ${result['cost_usd']}, fallback: {result['fallback_reason']}")
 
     category = extract_category(request.question) or ""
     conn = get_db_connection(app.state.api_config)

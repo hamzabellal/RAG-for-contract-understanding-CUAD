@@ -54,7 +54,26 @@ class GenerationConfig:
     llm_model_name: str
     request_timeout: int
     temperature: float
-    use_reasoning: bool
+    use_reasoning: bool  
+    version: str = "v1"
+    prompt_version: str = "v1"
+    context_window: int | None = None
+    max_output_tokens: int | None = None
+    thinking: bool | None = None
+    postprocess: bool = False
+
+@dataclass(frozen=True)
+class AgentConfig:
+    root_dir: Path
+    positive_trajectories_path: Path
+    negative_trajectories_path: Path
+    positive_results_path: Path
+    negative_results_path: Path
+    orchestrator_model_name: str
+    max_iterations: int
+    max_tokens: int
+    input_price_per_mtok: float
+    output_price_per_mtok: float
 
 @dataclass(frozen=True)
 class EvaluationConfig:
@@ -75,8 +94,14 @@ class EvaluationConfig:
     n_per_category_negative: int
     judge_model_name: str
     judge_embeddings_model_name: str
-    absence_phrases: list[str]
     batch_size : int
+    judge_input_price_per_mtok: float
+    judge_output_price_per_mtok: float
+    answer_metrics_path: Path
+    judge_cache_path: Path
+    judge_usage_path: Path
+    seed_scores_path: Path | None = None
+    generation_version: str | None = None
 
 @dataclass(frozen=True)
 class ApiConfig:
