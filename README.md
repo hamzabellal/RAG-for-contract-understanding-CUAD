@@ -57,8 +57,8 @@ flowchart LR
     end
 
     subgraph ops["Scheduled operations (Ofelia)"]
-        FM["Feedback monitor\n(daily)"] --> MLF[(MLflow)]
-        DM["Drift monitoring\n(weekly)"] --> MLF
+        FM["Feedback monitor"] --> MLF[(MLflow)]
+        DM["Drift monitoring"] --> MLF
         AUTH --> FM
     end
 
@@ -80,7 +80,7 @@ Everything runs as Docker Compose services — `qdrant`, `postgres`, `mlflow`, `
 - **Optional reasoning step**: the generation prompt can force the model to state which passage supports its answer before answering, trading latency for a (usually) better-grounded response — toggleable via config.
 - **Grounded generation (v2 recipe, served)**: the model states a `Decision: PRESENT/ABSENT` before answering; an absent decision overrides any quote, and every quote is re-aligned to the exact contract text (or dropped), so no altered quote is returned (0 on the test set).
 - **Evaluation beyond RAGAS**: standard RAGAS metrics (faithfulness, answer relevancy, context precision/recall, answer correctness) plus deterministic answer checks: negative cases (contracts where the clause genuinely doesn't apply, so the only correct answer is "not present"), ground-truth citation, and verbatim-quote fidelity. Changes are compared on the same questions with a paired exact McNemar test, against success criteria written down before each test-set run. Judge scores are cached by their exact inputs, so unchanged answers are never re-billed.
-- **Feedback loop + drift monitoring**: user 👍/👎 feedback is persisted, and two scheduled jobs (daily feedback review, weekly drift evaluation) re-run the evaluation pipeline and log fresh metrics to MLflow — so regressions are visible over time, not just at the last training run.
+- **Feedback loop + drift monitoring**: user 👍/👎 feedback is persisted, and two scheduled jobs (feedback review and drift evaluation) re-run the evaluation pipeline and log fresh metrics to MLflow — so regressions are visible over time, not just at the last training run.
 - **Auth & RBAC**: cookie-session authentication, PBKDF2-hashed passwords, admin/user roles, per-user Q&A history.
 - **Fully containerized, cloud-deployed**: the same `docker-compose.yml` runs locally and on a single AWS EC2 instance, started/stopped on demand to control cost.
 
@@ -123,10 +123,10 @@ The agentic path has its own stages in the same `dvc.yaml`, run offline for eval
 
 Two more stages run **operationally** rather than as part of the DVC pipeline — scheduled inside the running container via Ofelia, not triggered by `dvc repro`:
 
-| Stage | Schedule | What it does |
-|---|---|---|
-| `feedback_monitor` | Daily | Reviews recent user feedback (👍/👎) collected through the app and logs a summary to MLflow |
-| `drift_monitoring_evaluation` | Weekly | Re-runs the evaluation pipeline on a fresh sample and logs it to MLflow under its own experiment, so metric trends over time are comparable run to run |
+| Stage | What it does |
+|---|---|
+| `feedback_monitor` | Reviews recent user feedback (👍/👎) collected through the app and logs a summary to MLflow |
+| `drift_monitoring_evaluation` | Re-runs the evaluation pipeline on a fresh sample and logs it to MLflow under its own experiment, so metric trends over time are comparable run to run |
 
 ## Results
 
