@@ -24,7 +24,7 @@ retrieval:
   rerank_top_n_tier3: 5
 
 generation:
-  version: "v1"           # generation version served by the API
+  version: "v2"           # generation version served by the API
   request_timeout: 180
 
 generation_versions:      # one complete recipe per version; never edit a version once it has been measured
